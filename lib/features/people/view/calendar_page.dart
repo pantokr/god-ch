@@ -133,9 +133,10 @@ class _CalendarPageState extends State<CalendarPage> {
         if (p.birthMonth == _selected.month && p.birthDay == _selected.day) p,
     ]..sort((a, b) => a.name.compareTo(b.name));
 
-    // 배색은 소프트 인디고(모임) 하나와 코랄(생일) 하나뿐이다. 요일 색을 나누지 않는다.
-    // 날짜는 선 없이 둥근 칸: 선택한 날은 인디고로 채우고 옅은 그림자, 오늘은 옅은 인디고 바탕,
-    // 모임이 있는 날은 숫자 아래 짧은 인디고 막대, 생일이 있는 날은 코랄 점이다.
+    // 앱 테마 그대로: 날짜 칸은 입력칸과 같은 말풍선 모서리(`AppField.radius`),
+    // 선택한 날은 서랍의 선택 표시 · 채움 버튼과 같은 포인트 그라데이션과 빛 번짐,
+    // 오늘은 날짜 선택창처럼 잉크색 테두리다. 모임이 있는 날은 숫자 아래 짧은 막대(브랜드색),
+    // 생일이 있는 날은 점(보조 포인트색)이다. 요일 색을 나누지 않는다.
     Widget cell(int day) {
       if (day < 1 || day > daysInMonth) return const SizedBox.shrink();
       final date = DateTime(_month.year, _month.month, day);
@@ -146,18 +147,19 @@ class _CalendarPageState extends State<CalendarPage> {
       return Padding(
         padding: const EdgeInsets.all(3),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppField.radius,
           onTap: () => setState(() => _selected = date),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
             decoration: BoxDecoration(
-              color: isSelected
-                  ? palette.brand
-                  : isToday
-                  ? palette.brand.withValues(alpha: 0.12)
+              gradient: isSelected ? AppDepth.brand(context) : null,
+              borderRadius: AppField.radius,
+              border: !isSelected && isToday
+                  ? Border.all(color: palette.ink, width: 1.2)
                   : null,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: isSelected ? AppShadow.soft(context) : null,
+              boxShadow: isSelected
+                  ? AppDepth.glow(context, strength: 0.5)
+                  : null,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -166,11 +168,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   '$day',
                   style: TextStyle(
                     fontSize: 15,
-                    color: isSelected
-                        ? palette.onBrand
-                        : isToday
-                        ? palette.brand
-                        : palette.ink,
+                    color: isSelected ? palette.onBrand : palette.ink,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -215,7 +213,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final isThisMonth =
         _month.year == _today.year && _month.month == _today.month;
 
-    // 큰 달 숫자 + 연도 알약, 오른쪽에 오늘 · 이동 버튼 (둥근 옅은 인디고 버튼).
+    // 큰 달 숫자 + 연도 표시, 오른쪽에 오늘 · 이동 버튼 (앱 버튼과 같은 가는 테두리의 각진 버튼).
     final calendar = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -230,8 +228,8 @@ class _CalendarPageState extends State<CalendarPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
               decoration: BoxDecoration(
-                color: palette.muted.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(99),
+                color: palette.ink.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Text(
                 '${_month.year}',
@@ -292,9 +290,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final panel = Container(
       padding: const EdgeInsets.fromLTRB(14, 18, 14, 12),
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.light
-            ? Colors.white
-            : palette.surface,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.panel),
         border: Border.all(color: palette.border),
         boxShadow: AppShadow.soft(context),
@@ -361,7 +357,7 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 }
 
-/// 달 이동 · 오늘 버튼: 옅은 인디고 바탕의 둥근 버튼 (글자 또는 아이콘).
+/// 달 이동 · 오늘 버튼: 앱의 윤곽선 버튼과 같은 가는 테두리의 각진 버튼 (글자 또는 아이콘).
 class _RoundButton extends StatelessWidget {
   const _RoundButton({
     this.icon,
@@ -378,11 +374,12 @@ class _RoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final ShapeBorder shape = label == null
-        ? const CircleBorder()
-        : const StadiumBorder();
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      side: BorderSide(color: palette.border, width: 1.5),
+    );
     final child = Material(
-      color: palette.brand.withValues(alpha: 0.1),
+      color: Colors.transparent,
       shape: shape,
       child: InkWell(
         customBorder: shape,
@@ -397,10 +394,10 @@ class _RoundButton extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Text(
                       label!,
-                      style: TextStyle(color: palette.brand, fontSize: 13),
+                      style: TextStyle(color: palette.ink, fontSize: 13),
                     ),
                   )
-                : Icon(icon, size: 18, color: palette.brand),
+                : Icon(icon, size: 18, color: palette.ink),
           ),
         ),
       ),
@@ -435,7 +432,7 @@ class _Legend extends StatelessWidget {
   );
 }
 
-/// 모임 줄 앞의 둥근 아이콘 칸 (생일 줄의 사진과 같은 크기).
+/// 모임 줄 앞의 아이콘 칸 (생일 줄의 사진과 같은 크기, 서랍 메뉴의 아이콘 칸과 같은 각진 모서리).
 class _Badge extends StatelessWidget {
   const _Badge({required this.color, required this.icon});
 
@@ -448,7 +445,7 @@ class _Badge extends StatelessWidget {
     height: 40,
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.12),
-      shape: BoxShape.circle,
+      borderRadius: BorderRadius.circular(AppRadius.card),
     ),
     child: Icon(icon, size: 20, color: color),
   );
@@ -535,7 +532,7 @@ class _Bubble extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    // 종류(모임 · 생일) 알약.
+                    // 종류(모임 · 생일) 표시: 서랍의 숫자 배지와 같은 각진 모서리.
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -543,7 +540,7 @@ class _Bubble extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(99),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
                       child: Text(
                         label,

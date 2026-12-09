@@ -452,7 +452,6 @@ class DevotionCard extends StatelessWidget {
       comments: comments,
     );
     return CasualCard(
-      hueSeed: c.id,
       grid: grid,
       gutter: gutter,
       fresh: showBar,

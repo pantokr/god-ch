@@ -96,9 +96,14 @@ class _CommentComposerState extends State<CommentComposer> {
             final enabled =
                 _controller.text.trim().isNotEmpty && !_sending && !widget.busy;
             return IconButton.filled(
-              style: widget.sendColor == null
-                  ? null
-                  : IconButton.styleFrom(backgroundColor: widget.sendColor),
+              // 앱 전체 아이콘 버튼 테마가 아이콘을 글자색(검정)으로 칠해서, 보라색 면 위에서는 반전 글자색을 직접 준다.
+              style: IconButton.styleFrom(
+                backgroundColor: widget.sendColor ?? context.palette.brand,
+                foregroundColor: context.palette.onBrand,
+                disabledForegroundColor: context.palette.ink.withValues(
+                  alpha: 0.38,
+                ),
+              ),
               tooltip: '보내기',
               onPressed: enabled ? _send : null,
               icon: _sending

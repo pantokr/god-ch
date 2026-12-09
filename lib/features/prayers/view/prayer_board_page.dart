@@ -407,7 +407,6 @@ class PrayerTile extends StatelessWidget {
     final hidden = p.hidesAuthorFrom(me.id, staff: me.isStaff);
     final showAuthor = settings.showAuthor;
     return CasualCard(
-      hueSeed: p.id,
       grid: grid,
       gutter: gutter,
       fresh: showBar,

@@ -15,6 +15,7 @@ import 'package:god_ch/app/preferences_controller.dart';
 import 'package:god_ch/app/theme_mode_controller.dart';
 import 'package:god_ch/core/layout/manage_list_row.dart';
 import 'package:god_ch/core/theme.dart';
+import 'package:god_ch/core/widgets/casual_card.dart';
 import 'package:god_ch/core/widgets/expandable_text.dart';
 import 'package:god_ch/core/widgets/view_mode_toggle.dart';
 import 'package:god_ch/data/models/affiliation.dart';
@@ -594,11 +595,16 @@ void main() {
         );
         await _pump(tester, card, width, scale, prefs);
         Color? inkColor() {
-          for (final w in tester.widgetList<Ink>(find.byType(Ink))) {
-            final d = w.decoration;
-            if (d is BoxDecoration && d.color != null) return d.color;
-          }
-          return null;
+          // 카드 면은 CasualCard 바로 아래의 Material이다.
+          final m = tester.widget<Material>(
+            find
+                .descendant(
+                  of: find.byType(CasualCard),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+          return m.color;
         }
 
         final before = inkColor();
