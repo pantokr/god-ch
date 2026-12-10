@@ -13,6 +13,7 @@ class Meeting {
     required this.description,
     required this.place,
     required this.date,
+    this.endDate,
     required this.capacity,
     required this.leaderId,
     required this.leaderName,
@@ -42,8 +43,11 @@ class Meeting {
   final String description;
   final String place;
 
-  /// 모임이 열리는 날짜와 시각.
+  /// 모임이 열리는 날짜와 시각 (기간이면 시작).
   final DateTime date;
+
+  /// 기간 모임의 끝 날짜와 시각. 하루 일시 모임이면 null.
+  final DateTime? endDate;
 
   /// 정원 (모임장 포함).
   final int capacity;
@@ -80,7 +84,10 @@ class Meeting {
   bool get isFull => joined >= capacity;
 
   /// 이미 지난 모임인가.
-  bool get ended => date.isBefore(DateTime.now());
+  bool get ended => (endDate ?? date).isBefore(DateTime.now());
+
+  /// 며칠에 걸친 기간 모임인가.
+  bool get isPeriod => endDate != null;
 
   /// 이 교인이 참여할 수 있는 공개 범위인가 (교역자 이상은 어느 범위든 된다).
   /// 공개 범위가 여러 소속이면 그중 하나라도 내 소속이면 참여할 수 있다.
@@ -110,6 +117,7 @@ class Meeting {
       description: d['description'] as String? ?? '',
       place: d['place'] as String? ?? '',
       date: toDate(d['date']) ?? DateTime.now(),
+      endDate: toDate(d['endDate']),
       capacity: (d['capacity'] as num?)?.toInt() ?? 1,
       leaderId: d['leaderId'] as String? ?? '',
       leaderName: d['leaderName'] as String? ?? '',

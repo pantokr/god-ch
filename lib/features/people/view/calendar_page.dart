@@ -119,14 +119,22 @@ class _CalendarPageState extends State<CalendarPage> {
     // 일요일 시작: DateTime.weekday는 월=1 … 일=7 이라 일요일을 0으로 맞춘다.
     final lead = DateTime(_month.year, _month.month, 1).weekday % 7;
     final rows = ((lead + daysInMonth) / 7).ceil();
+    // 기간 모임은 시작일부터 종료일까지 모든 날에 걸린다.
+    bool coversDay(Meeting m, DateTime day) {
+      final start = DateTime(m.date.year, m.date.month, m.date.day);
+      final e = m.endDate ?? m.date;
+      final end = DateTime(e.year, e.month, e.day);
+      return !day.isBefore(start) && !day.isAfter(end);
+    }
+
     bool meetingOn(int d) => meetings.any(
-      (m) => _sameDay(m.date, DateTime(_month.year, _month.month, d)),
+      (m) => coversDay(m, DateTime(_month.year, _month.month, d)),
     );
     bool birthdayOn(int d) =>
         people.any((p) => p.birthMonth == _month.month && p.birthDay == d);
     final dayMeetings = [
       for (final m in meetings)
-        if (_sameDay(m.date, _selected)) m,
+        if (coversDay(m, _selected)) m,
     ]..sort((a, b) => a.date.compareTo(b.date));
     final dayBirthdays = [
       for (final p in people)
@@ -329,7 +337,7 @@ class _CalendarPageState extends State<CalendarPage> {
               label: '모임',
               title: m.title,
               sub: [
-                meetingWhen(m.date),
+                meetingWhenOf(m),
                 if (m.place.isNotEmpty) m.place,
               ].join(' · '),
               leading: _Badge(color: palette.brand, icon: AppIcons.calendar),

@@ -248,11 +248,15 @@ class PrayerRepository {
         final counts = <String, int>{};
         final mine = <String>{};
         for (final d in s.docs) {
+          final data = d.data();
           // 취소한 반응(active: false)은 기록으로만 남고 세지 않는다.
-          if (d.data()['active'] == false) continue;
-          final type = d.data()['type'] as String? ?? '';
+          if (data['active'] == false) continue;
+          final type = data['type'];
+          if (type is! String || !reactionTypes.any((r) => r.id == type)) {
+            continue;
+          }
           counts[type] = (counts[type] ?? 0) + 1;
-          if (d.data()['uid'] == _auth.uid) mine.add(type);
+          if (data['uid'] == _auth.uid) mine.add(type);
         }
         return ReactionSummary(counts, mine);
       });

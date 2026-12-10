@@ -30,6 +30,19 @@ String meetingWhen(DateTime d) {
       '${two(d.hour)}:${two(d.minute)}';
 }
 
+/// 모임 일시 글자. 기간이면 "11월 6일 금요일 19:30 ~ 11월 8일 일요일 12:00",
+/// 같은 날 안의 기간이면 "11월 6일 금요일 19:30 ~ 21:00"이다.
+String meetingWhenOf(Meeting m) {
+  final end = m.endDate;
+  if (end == null) return meetingWhen(m.date);
+  String two(int n) => n.toString().padLeft(2, '0');
+  final s = m.date;
+  final sameDay =
+      s.year == end.year && s.month == end.month && s.day == end.day;
+  return '${meetingWhen(s)} ~ '
+      '${sameDay ? '${two(end.hour)}:${two(end.minute)}' : meetingWhen(end)}';
+}
+
 /// 카드의 날짜: "11/06".
 String meetingDay(DateTime d) {
   String two(int n) => n.toString().padLeft(2, '0');

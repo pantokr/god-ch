@@ -200,7 +200,11 @@ class _InfoCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              row(AppIcons.calendarDays, '일시', meetingWhen(m.date)),
+              row(
+                AppIcons.calendarDays,
+                m.isPeriod ? '기간' : '일시',
+                meetingWhenOf(m),
+              ),
               if (m.place.isNotEmpty) row(AppIcons.mapPin, '장소', m.place),
               row(AppIcons.wallet, '회비', meetingFee(m)),
               row(

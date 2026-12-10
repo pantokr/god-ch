@@ -10,7 +10,7 @@ import 'reaction.dart';
 class PrayerSettings {
   const PrayerSettings({
     this.allowPrivate = true,
-    this.reactions = const {'pray', 'love', 'cheer', 'peace'},
+    this.reactions = const {'pray', 'love', 'cheer'},
     this.showCounts = true,
     this.requireDeleteReason = true,
     this.privateResponses = true,
@@ -54,7 +54,7 @@ class PrayerSettings {
   final bool allowAnonymous;
 
   /// 응원 기능을 쓰는가.
-  bool get reactionsOn => reactions.isNotEmpty;
+  bool get reactionsOn => reactionTypes.any((r) => reactions.contains(r.id));
 
   /// 지금 쓸 수 있는 이모티콘들 (정해진 순서대로).
   List<ReactionType> get reactionList => [

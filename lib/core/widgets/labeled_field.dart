@@ -17,7 +17,8 @@ class LabeledField extends StatelessWidget {
     this.stacked = false,
   });
 
-  final String label;
+  /// 이름표가 없으면 넓은 화면에서 입력칸 위치만 맞춘다.
+  final String? label;
   final bool required;
   final bool alignTop;
 
@@ -33,18 +34,22 @@ class LabeledField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final label = this.label;
     final style = TextStyle(
       color: context.palette.ink,
       fontSize: 14,
       height: 1.3,
     );
-    final text = DefaultTextStyle.merge(
-      style: style,
-      child: RequiredLabel(label, required: required),
-    );
+    final text = label == null
+        ? null
+        : DefaultTextStyle.merge(
+            style: style,
+            child: RequiredLabel(label, required: required),
+          );
     return LayoutBuilder(
       builder: (context, box) {
         if (stacked || box.maxWidth < narrow) {
+          if (text == null) return child;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

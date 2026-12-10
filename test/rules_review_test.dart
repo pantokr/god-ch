@@ -55,6 +55,26 @@ void main() {
     expect(block, contains("!changed().hasAny(['title'])"));
   });
 
+  test('모임 기간의 끝은 시작보다 빠를 수 없고 참여는 끝난 뒤에 막힌다', () {
+    final block = after('match /meetings/{meetingId} {', length: 9000);
+    // 허용 필드에 endDate가 있고, 만들 때 · 고칠 때 모두 시작 이상인 timestamp여야 한다.
+    expect(block, contains("'date', 'endDate', 'capacity'"));
+    expect(
+      "request.resource.data.get('endDate', request.resource.data.date) >= request.resource.data.date"
+          .allMatches(block)
+          .length,
+      2,
+    );
+    // 참여 · 신청 · 승인 · 내보내기는 종료(끝이 없으면 시작) 시각 전에만 된다.
+    expect(
+      "resource.data.get('endDate', resource.data.date) > request.time"
+          .allMatches(block)
+          .length,
+      4,
+    );
+    expect(block, isNot(contains('resource.data.date > request.time')));
+  });
+
   test('기도 응답은 교인만 읽는다 (앱 운영자 제외)', () {
     final block = after('match /responses/{responseId}', length: 600);
     expect(block, contains('allow read: if isActive(churchId)'));

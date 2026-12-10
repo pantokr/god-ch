@@ -6,12 +6,11 @@ class ReactionType {
   final String label;
 }
 
-/// firestore.rules의 허용 목록과 반드시 일치해야 한다.
+/// 중보기도에서 현재 제공하는 반응. 각 ID는 firestore.rules가 허용해야 한다.
 const reactionTypes = [
   ReactionType('pray', '🙏', '함께 중보기도해요'),
   ReactionType('love', '❤️', '사랑해요'),
   ReactionType('cheer', '💪', '힘내세요'),
-  ReactionType('peace', '🕊️', '평안을 빌어요'),
 ];
 
 /// 이모티콘별 개수와 내가 누른 이모티콘. 누른 사람의 정보는 담지 않는다.

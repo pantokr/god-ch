@@ -371,22 +371,32 @@ Future<TimeOfDay?> showAppTimePicker(
   BuildContext context, {
   required TimeOfDay initialTime,
   String title = '시각 선택',
+  String? Function(TimeOfDay)? validate,
 }) => showDialog<TimeOfDay>(
   context: context,
   builder: (_) => Dialog(
     insetPadding: const EdgeInsets.all(16),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 360),
-      child: _TimePickerBody(initial: initialTime, title: title),
+      child: _TimePickerBody(
+        initial: initialTime,
+        title: title,
+        validate: validate,
+      ),
     ),
   ),
 );
 
 class _TimePickerBody extends StatefulWidget {
-  const _TimePickerBody({required this.initial, required this.title});
+  const _TimePickerBody({
+    required this.initial,
+    required this.title,
+    this.validate,
+  });
 
   final TimeOfDay initial;
   final String title;
+  final String? Function(TimeOfDay)? validate;
 
   @override
   State<_TimePickerBody> createState() => _TimePickerBodyState();
@@ -460,7 +470,7 @@ class _TimePickerBodyState extends State<_TimePickerBody> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final now = TimeOfDay.now();
+    final error = widget.validate?.call(_value);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
       child: Column(
@@ -480,10 +490,12 @@ class _TimePickerBodyState extends State<_TimePickerBody> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _digit(
-                '$_hour12',
-                selected: !_minuteMode,
-                onTap: () => setState(() => _minuteMode = false),
+              Flexible(
+                child: _digit(
+                  '$_hour12',
+                  selected: !_minuteMode,
+                  onTap: () => setState(() => _minuteMode = false),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -492,10 +504,12 @@ class _TimePickerBodyState extends State<_TimePickerBody> {
                   style: TextStyle(fontSize: 32, color: palette.ink),
                 ),
               ),
-              _digit(
-                _minute.toString().padLeft(2, '0'),
-                selected: _minuteMode,
-                onTap: () => setState(() => _minuteMode = true),
+              Flexible(
+                child: _digit(
+                  _minute.toString().padLeft(2, '0'),
+                  selected: _minuteMode,
+                  onTap: () => setState(() => _minuteMode = true),
+                ),
               ),
               const SizedBox(width: 12),
               Column(
@@ -528,10 +542,16 @@ class _TimePickerBodyState extends State<_TimePickerBody> {
             ),
           ),
           const SizedBox(height: 8),
+          if (error != null)
+            Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           Row(
             children: [
               TextButton(
                 onPressed: () => setState(() {
+                  final now = TimeOfDay.now();
                   _pm = now.hour >= 12;
                   _hour12 = now.hour % 12 == 0 ? 12 : now.hour % 12;
                   _minute = now.minute;
@@ -545,7 +565,15 @@ class _TimePickerBodyState extends State<_TimePickerBody> {
               ),
               const SizedBox(width: 4),
               FilledButton(
-                onPressed: () => Navigator.pop(context, _value),
+                onPressed: error != null
+                    ? null
+                    : () {
+                        if (widget.validate?.call(_value) != null) {
+                          setState(() {});
+                          return;
+                        }
+                        Navigator.pop(context, _value);
+                      },
                 child: const Text('확인'),
               ),
             ],

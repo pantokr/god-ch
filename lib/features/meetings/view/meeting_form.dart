@@ -13,6 +13,7 @@ import '../../../core/layout/sub_page.dart';
 import '../../../core/widgets/choice_row.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/widgets/thumbnail_field.dart';
+import '../../../core/widgets/toast.dart';
 import '../../../data/models/affiliation.dart';
 import '../../../data/models/meeting.dart';
 import '../../../data/models/member.dart';
@@ -25,6 +26,7 @@ class MeetingFormResult {
     required this.description,
     required this.place,
     required this.date,
+    this.endDate,
     required this.capacity,
     this.fee = 0,
     this.needsApproval = false,
@@ -39,6 +41,9 @@ class MeetingFormResult {
   final String description;
   final String place;
   final DateTime date;
+
+  /// 기간 모임의 끝. 하루 일시이면 null.
+  final DateTime? endDate;
   final int capacity;
 
   /// 회비 (원). 0이면 무료.
@@ -108,6 +113,11 @@ class _FormState extends State<_Form> {
             microsecond: 0,
           );
 
+  // 일시(하루) 또는 기간(시작 ~ 종료) 중 하나를 고른다.
+  late bool _period = widget.initial?.endDate != null;
+  late DateTime _end =
+      widget.initial?.endDate ?? _date.add(const Duration(hours: 2));
+
   @override
   void dispose() {
     _image.dispose();
@@ -119,38 +129,85 @@ class _FormState extends State<_Form> {
     super.dispose();
   }
 
-  /// 날짜만 고른다 (시각은 그대로).
-  Future<void> _pickDate() async {
+  Future<void> _pickDateTime({required bool end}) async {
+    final base = end ? _endValue : _date;
+    final label = end ? '종료' : (_period ? '시작' : '모임');
+    final now = DateTime.now();
     final day = await showAppDatePicker(
       context,
-      initialDate: _date,
-      firstDate: DateTime(2020),
+      initialDate: base,
+      firstDate: end && _date.isAfter(now) ? _date : now,
       lastDate: DateTime(2100),
-      title: '모임 날짜',
+      title: '$label 날짜',
     );
     if (day == null || !mounted) return;
-    setState(() {
-      _date = DateTime(day.year, day.month, day.day, _date.hour, _date.minute);
-    });
-  }
-
-  /// 시각만 고른다 (날짜는 그대로).
-  Future<void> _pickTime() async {
+    DateTime dateAt(TimeOfDay time) =>
+        DateTime(day.year, day.month, day.day, time.hour, time.minute);
     final time = await showAppTimePicker(
       context,
-      initialTime: TimeOfDay.fromDateTime(_date),
-      title: '모임 시각',
+      initialTime: TimeOfDay.fromDateTime(base),
+      title: '$label 시각',
+      validate: (time) {
+        final next = dateAt(time);
+        if (next.isBefore(DateTime.now())) return '이미 지난 시각입니다.';
+        if (end && next.isBefore(_date)) return '시작보다 이른 시각입니다.';
+        return null;
+      },
     );
     if (time == null || !mounted) return;
-    setState(() {
-      _date = DateTime(
-        _date.year,
-        _date.month,
-        _date.day,
-        time.hour,
-        time.minute,
-      );
-    });
+    final next = dateAt(time);
+    setState(() => end ? _end = next : _setStart(next));
+  }
+
+  /// 시작을 바꾸면 끝이 시작보다 앞서지 않게 함께 밀어 준다.
+  void _setStart(DateTime start) {
+    _date = start;
+    if (_end.isBefore(start)) _end = start.add(const Duration(hours: 2));
+  }
+
+  /// 저장된 종료가 시작보다 앞서면 시작과 같게 맞춘다.
+  DateTime get _endValue => _end.isBefore(_date) ? _date : _end;
+
+  void _save() {
+    final initial = widget.initial;
+    final now = DateTime.now();
+    final end = _period ? _endValue : null;
+    if ((_date != initial?.date && _date.isBefore(now)) ||
+        (end != null && end != initial?.endDate && end.isBefore(now))) {
+      showToast(context, '이미 지난 일정입니다. 날짜와 시각을 다시 선택해 주세요.');
+      return;
+    }
+    Navigator.pop(
+      context,
+      MeetingFormResult(
+        title: _title.text,
+        description: _description.text,
+        place: _place.text,
+        date: _date,
+        endDate: end,
+        capacity: int.tryParse(_capacity.text) ?? 0,
+        fee: _hasFee ? (int.tryParse(_fee.text) ?? 0) : 0,
+        needsApproval: _needsApproval,
+        imageUrl: _image.text,
+        affiliationIds: _affiliationIds.toList()..sort(),
+      ),
+    );
+  }
+
+  Widget _stamp(DateTime date, {required bool end}) {
+    final prefix = _period ? (end ? '종료  ' : '시작  ') : '';
+    final weekday = '월화수목금토일'[date.weekday - 1];
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return OutlinedButton.icon(
+      onPressed: () => _pickDateTime(end: end),
+      style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
+      icon: const Icon(AppIcons.calendarBlank, size: 18),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('$prefix${date.month}/${date.day}($weekday) $hour:$minute'),
+      ),
+    );
   }
 
   bool get _dirty {
@@ -223,30 +280,27 @@ class _FormState extends State<_Form> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 일시: 달력 버튼과 시계 버튼이 따로 있다.
+                // 일시(하루) 또는 기간(시작 ~ 종료).
+                ChoiceRow<bool>(
+                  label: '날짜',
+                  options: const [
+                    ChoiceOption(false, '일시'),
+                    ChoiceOption(true, '기간'),
+                  ],
+                  value: _period,
+                  onChanged: (v) => setState(() => _period = v),
+                ),
+                const SizedBox(height: 8),
                 LabeledField(
-                  label: '일시',
-                  child: Row(
+                  label: null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pickDate,
-                          icon: const Icon(AppIcons.calendarBlank, size: 18),
-                          label: Text(
-                            '${_date.month}월 ${_date.day}일 ${'월화수목금토일'[_date.weekday - 1]}요일',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: _pickTime,
-                        icon: const Icon(AppIcons.clock, size: 18),
-                        label: Text(
-                          '${_date.hour.toString().padLeft(2, '0')}:${_date.minute.toString().padLeft(2, '0')}',
-                        ),
-                      ),
+                      _stamp(_date, end: false),
+                      if (_period) ...[
+                        const SizedBox(height: 8),
+                        _stamp(_endValue, end: true),
+                      ],
                     ],
                   ),
                 ),
@@ -369,23 +423,7 @@ class _FormState extends State<_Form> {
                       child: const Text('취소'),
                     ),
                     const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(
-                        context,
-                        MeetingFormResult(
-                          title: _title.text,
-                          description: _description.text,
-                          place: _place.text,
-                          date: _date,
-                          capacity: int.tryParse(_capacity.text) ?? 0,
-                          fee: _hasFee ? (int.tryParse(_fee.text) ?? 0) : 0,
-                          needsApproval: _needsApproval,
-                          imageUrl: _image.text,
-                          affiliationIds: _affiliationIds.toList()..sort(),
-                        ),
-                      ),
-                      child: const Text('저장'),
-                    ),
+                    FilledButton(onPressed: _save, child: const Text('저장')),
                   ],
                 ),
               ],

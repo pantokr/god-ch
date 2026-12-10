@@ -114,6 +114,7 @@ class MeetingsViewModel extends ViewModel {
       description: v.description,
       place: v.place,
       date: v.date,
+      endDate: v.endDate,
       capacity: v.capacity,
       fee: v.fee,
       needsApproval: v.needsApproval,

@@ -109,6 +109,8 @@ class MeetingRepository {
     String place,
     int capacity,
     int fee,
+    DateTime date,
+    DateTime? endDate,
   ) {
     final t = title.trim();
     if (t.isEmpty) throw const AppException('제목을 입력해 주세요.');
@@ -127,6 +129,9 @@ class MeetingRepository {
     if (fee < 0 || fee > Meeting.maxFee) {
       throw const AppException('회비를 확인해 주세요.');
     }
+    if (endDate != null && endDate.isBefore(date)) {
+      throw const AppException('종료가 시작보다 빠를 수 없어요.');
+    }
     return t;
   }
 
@@ -138,13 +143,14 @@ class MeetingRepository {
     required String description,
     required String place,
     required DateTime date,
+    DateTime? endDate,
     required int capacity,
     int fee = 0,
     bool needsApproval = false,
     String imageUrl = '',
     List<String> affiliationIds = const [],
   }) {
-    final t = _check(title, description, place, capacity, fee);
+    final t = _check(title, description, place, capacity, fee, date, endDate);
     return _col(churchId)
         .add({
           'imageUrl': imageUrl,
@@ -152,6 +158,7 @@ class MeetingRepository {
           'description': description.trim(),
           'place': place.trim(),
           'date': Timestamp.fromDate(date),
+          if (endDate != null) 'endDate': Timestamp.fromDate(endDate),
           'capacity': capacity,
           'leaderId': _auth.uid,
           'leaderName': leaderName,
@@ -185,13 +192,14 @@ class MeetingRepository {
     required String description,
     required String place,
     required DateTime date,
+    DateTime? endDate,
     required int capacity,
     int fee = 0,
     bool needsApproval = false,
     String imageUrl = '',
     List<String> affiliationIds = const [],
   }) {
-    final t = _check(title, description, place, capacity, fee);
+    final t = _check(title, description, place, capacity, fee, date, endDate);
     if (capacity < m.joined) {
       throw AppException('이미 ${m.joined}명이 참여해서 정원을 그보다 줄일 수 없어요.');
     }
@@ -203,6 +211,10 @@ class MeetingRepository {
           'description': description.trim(),
           'place': place.trim(),
           'date': Timestamp.fromDate(date),
+          // 하루 일시로 바꾸면 끝 시각을 지운다.
+          'endDate': endDate == null
+              ? FieldValue.delete()
+              : Timestamp.fromDate(endDate),
           'capacity': capacity,
           'fee': fee,
           'needsApproval': needsApproval,

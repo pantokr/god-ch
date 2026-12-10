@@ -17,8 +17,10 @@ import 'package:god_ch/core/layout/manage_list_row.dart';
 import 'package:god_ch/core/theme.dart';
 import 'package:god_ch/core/widgets/casual_card.dart';
 import 'package:god_ch/core/widgets/expandable_text.dart';
+import 'package:god_ch/core/widgets/labeled_field.dart';
 import 'package:god_ch/core/widgets/view_mode_toggle.dart';
 import 'package:god_ch/data/models/affiliation.dart';
+import 'package:god_ch/data/models/meeting.dart';
 import 'package:god_ch/data/models/member.dart';
 import 'package:god_ch/data/models/church_content.dart';
 import 'package:god_ch/core/widgets/shadow_switch.dart';
@@ -37,6 +39,8 @@ import 'package:god_ch/data/models/reaction.dart';
 import 'package:god_ch/features/bible/view/bible_page.dart' show DevotionCard;
 import 'package:god_ch/features/prayers/view/prayer_board_page.dart'
     show PrayerTile;
+import 'package:god_ch/features/prayers/view/prayer_settings_panel.dart';
+import 'package:god_ch/features/prayers/view/reaction_bar.dart';
 import 'package:god_ch/features/admin/data/position_repository.dart';
 import 'package:god_ch/features/admin/view/affiliation_manage_page.dart';
 import 'package:god_ch/features/admin/view/church_members_tab.dart';
@@ -52,6 +56,7 @@ import 'package:god_ch/features/home/data/content_repository.dart';
 import 'package:god_ch/features/inquiry/data/inquiry_repository.dart';
 import 'package:god_ch/features/home/data/reflection_repository.dart';
 import 'package:god_ch/features/meetings/data/meeting_repository.dart';
+import 'package:god_ch/features/meetings/view/meeting_form.dart';
 import 'package:god_ch/features/members/data/member_repository.dart';
 import 'package:god_ch/features/notifications/data/notification_repository.dart';
 import 'package:god_ch/features/people/data/people_repository.dart';
@@ -132,6 +137,14 @@ class _People extends Fake implements PeopleRepository {
 }
 
 class _Prayers extends Fake implements PrayerRepository {
+  static const legacySettings = PrayerSettings(
+    reactions: {'pray', 'love', 'cheer', 'peace'},
+  );
+
+  @override
+  Stream<PrayerSettings> settings(String churchId) =>
+      Stream.value(legacySettings);
+
   @override
   Stream<ReactionSummary> reactions(String churchId, String prayerId) =>
       Stream.value(ReactionSummary.empty);
@@ -299,6 +312,171 @@ Future<void> _pump(
 void _noop() {}
 
 void main() {
+  testWidgets('기존 평안 반응 설정이 있어도 관리와 게시글에서 표시하지 않는다', (tester) async {
+    await _pump(
+      tester,
+      Column(
+        children: [
+          PrayerSettingsPanel(
+            settings: _Prayers.legacySettings,
+            onChanged: (_) {},
+          ),
+          const ReactionBar(churchId: 'c', prayerId: 'p'),
+        ],
+      ),
+      390,
+      1.21,
+    );
+
+    expect(find.textContaining('평안을 빌어요'), findsNothing);
+    expect(find.byTooltip('평안을 빌어요'), findsNothing);
+    for (final label in ['함께 중보기도해요', '사랑해요', '힘내세요']) {
+      expect(find.textContaining(label), findsOneWidget);
+      expect(find.byTooltip(label), findsOneWidget);
+    }
+    const peaceOnly = PrayerSettings(reactions: {'peace'});
+    expect(peaceOnly.reactionsOn, isFalse);
+    expect(peaceOnly.toMap()['reactions'], isEmpty);
+  });
+
+  testWidgets('좁은 모임 양식에서 일시는 한 줄, 기간은 두 줄로 표시한다', (tester) async {
+    final year = DateTime.now().year + 1;
+    final startDate = DateTime(year, 12, 10, 19, 30);
+    final endDate = DateTime(year, 12, 12, 21, 30);
+    final startDay = '월화수목금토일'[startDate.weekday - 1];
+    final endDay = '월화수목금토일'[endDate.weekday - 1];
+    MeetingFormResult? result;
+    await _pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            result = await showMeetingForm(
+              context,
+              me: _me,
+              upload: (_, _) async => null,
+              initial: Meeting(
+                id: 'm1',
+                title: '모임',
+                description: '',
+                place: '',
+                date: startDate,
+                capacity: 8,
+                leaderId: _me.id,
+                leaderName: _me.name,
+              ),
+            );
+          },
+          child: const Text('열기'),
+        ),
+      ),
+      320,
+      1.21,
+    );
+    await tester.tap(find.text('열기'));
+    await tester.pumpAndSettle();
+
+    final single = find.widgetWithText(
+      OutlinedButton,
+      '12/10($startDay) 19:30',
+    );
+    expect(single, findsOneWidget);
+    expect(find.textContaining('종료'), findsNothing);
+
+    await tester.tap(find.text('기간'));
+    await tester.pumpAndSettle();
+    final start = find.widgetWithText(
+      OutlinedButton,
+      '시작  12/10($startDay) 19:30',
+    );
+    final end = find.widgetWithText(
+      OutlinedButton,
+      '종료  12/10($startDay) 21:30',
+    );
+    expect(single, findsNothing);
+    expect(start, findsOneWidget);
+    expect(end, findsOneWidget);
+    expect(tester.getTopLeft(start).dx, tester.getTopLeft(end).dx);
+    expect(tester.getBottomLeft(start).dy, lessThan(tester.getTopLeft(end).dy));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(end);
+    await tester.pumpAndSettle();
+    expect(find.text('종료 날짜'), findsOneWidget);
+    await tester.tap(find.text('12'));
+    await tester.tap(find.widgetWithText(FilledButton, '확인'));
+    await tester.pumpAndSettle();
+    expect(find.text('종료 시각'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '확인'));
+    await tester.pumpAndSettle();
+    expect(find.text('종료  12/12($endDay) 21:30'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.pumpAndSettle();
+    expect(result?.date, startDate);
+    expect(result?.endDate, endDate);
+  });
+
+  testWidgets('모임 만들기에서 기간 버튼을 입력칸에 맞추고 지난 일정을 막는다', (tester) async {
+    await _pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () =>
+              showMeetingForm(context, me: _me, upload: (_, _) async => null),
+          child: const Text('열기'),
+        ),
+      ),
+      1000,
+      1.32,
+    );
+    await tester.tap(find.text('열기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('기간'));
+    await tester.pumpAndSettle();
+
+    final start = find.ancestor(
+      of: find.textContaining('시작  '),
+      matching: find.byType(OutlinedButton),
+    );
+    final end = find.ancestor(
+      of: find.textContaining('종료  '),
+      matching: find.byType(OutlinedButton),
+    );
+    final place = find.descendant(
+      of: find.byWidgetPredicate((w) => w is LabeledField && w.label == '장소'),
+      matching: find.byType(TextField),
+    );
+    final inputX = tester.getTopLeft(place).dx;
+    expect(tester.getTopLeft(start).dx, inputX);
+    expect(tester.getTopLeft(end).dx, inputX);
+
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('오늘'));
+    await tester.pumpAndSettle();
+    final previousMonth = find.byWidgetPredicate(
+      (w) => w is IconButton && w.tooltip == '이전 달',
+    );
+    expect(tester.widget<IconButton>(previousMonth).onPressed, isNull);
+    final today = DateTime.now();
+    if (today.day > 1) {
+      final yesterday = find.ancestor(
+        of: find.text('${today.day - 1}'),
+        matching: find.byType(InkWell),
+      );
+      expect(tester.widget<InkWell>(yesterday).onTap, isNull);
+    }
+
+    final confirm = find.widgetWithText(FilledButton, '확인');
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('지금'));
+    await tester.pumpAndSettle();
+    expect(find.text('이미 지난 시각입니다.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+  });
+
   // 제목 30자(띄어쓰기 없는 한글: 가장 넓은 경우)가 폰 너비에서도 두 줄 안에 다 보이는가.
   for (final width in [320.0, 360.0, 412.0, 880.0]) {
     for (final grid in [false, true]) {
