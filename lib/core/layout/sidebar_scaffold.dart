@@ -125,7 +125,7 @@ class SidebarScaffold extends StatelessWidget {
 
   static const sidebarWidth = 248.0;
   static const railWidth = 56.0;
-  static const menuBarHeight = 48.0;
+  static const menuBarHeight = 58.0;
 
   @override
   Widget build(BuildContext context) {

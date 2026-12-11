@@ -1,5 +1,6 @@
 import '../features/activity/data/activity_log_repository.dart';
 import '../features/bible/data/bible_repository.dart';
+import '../features/bible/data/devotion_plan_repository.dart';
 import '../features/people/data/people_repository.dart';
 import '../features/notifications/data/notification_repository.dart';
 
@@ -110,6 +111,11 @@ class _AppState extends State<App> {
     _contents,
     activity: _activity,
   );
+  late final DevotionPlanRepository _devotionPlans = DevotionPlanRepository(
+    _db,
+    _auth,
+    activity: _activity,
+  );
   late final PositionRepository _positions = PositionRepository(
     _db,
     _auth,
@@ -180,6 +186,7 @@ class _AppState extends State<App> {
       contents: _contents,
       reflections: _reflections,
       meetings: _meetings,
+      devotionPlans: _devotionPlans,
       positions: _positions,
       members: _members,
       people: _people,

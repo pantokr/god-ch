@@ -13,6 +13,8 @@ class AppIcons {
   static const IconData bell = LucideIcons300.bell;
   static const IconData bookOpen = LucideIcons300.bookOpen;
   static const IconData bookOpenFill = LucideIcons.bookOpen;
+  static const IconData house = LucideIcons300.house;
+  static const IconData houseFill = LucideIcons.house;
   static const IconData calendar = LucideIcons300.calendarDays;
   static const IconData cake = LucideIcons300.cake;
   static const IconData calendarBlank = LucideIcons300.calendar;
@@ -66,6 +68,10 @@ class AppIcons {
   static const IconData handHeartFill = LucideIcons.handHeart;
   static const IconData hourglassHigh = LucideIcons300.hourglass;
   static const IconData image = LucideIcons300.image;
+  static const IconData rotateLeft = LucideIcons300.rotateCcw;
+  static const IconData rotateRight = LucideIcons300.rotateCw;
+  static const IconData flipHorizontal = LucideIcons300.flipHorizontal2;
+  static const IconData flipVertical = LucideIcons300.flipVertical2;
   static const IconData key = LucideIcons300.keyRound;
   static const IconData keyFill = LucideIcons.keyRound;
   static const IconData lock = LucideIcons300.lock;
@@ -75,6 +81,7 @@ class AppIcons {
   static const IconData moon = LucideIcons300.moon;
   static const IconData pencilSimple = LucideIcons300.pencil;
   static const IconData plus = LucideIcons300.plus;
+  static const IconData minus = LucideIcons300.minus;
   static const IconData prohibit = LucideIcons300.ban;
   static const IconData refresh = LucideIcons300.refreshCw;
   static const IconData shareNetwork = LucideIcons300.share2;

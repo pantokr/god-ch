@@ -6,6 +6,7 @@ import '../features/activity/data/activity_log_repository.dart';
 import '../features/admin/data/position_repository.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/bible/data/bible_repository.dart';
+import '../features/bible/data/devotion_plan_repository.dart';
 import '../features/auth/data/profile_repository.dart';
 import '../features/church/data/affiliation_repository.dart';
 import '../features/church/data/church_closure_repository.dart';
@@ -40,6 +41,7 @@ class AppScope extends InheritedWidget {
     required this.contents,
     required this.reflections,
     required this.meetings,
+    required this.devotionPlans,
     required this.positions,
     required this.members,
     required this.people,
@@ -69,6 +71,9 @@ class AppScope extends InheritedWidget {
   final ContentRepository contents;
   final ReflectionRepository reflections;
   final MeetingRepository meetings;
+
+  /// 말씀묵상 모임 (읽기표 · 참여자 · 진척).
+  final DevotionPlanRepository devotionPlans;
   final PositionRepository positions;
   final MemberRepository members;
   final PeopleRepository people;

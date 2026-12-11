@@ -73,7 +73,8 @@ void main() {
   group('주소 만들기', () {
     test('교회 안의 메뉴 주소를 만든다', () {
       expect(Routes.section('c1', ChurchSection.prayer), '/churches/c1/prayer');
-      expect(Routes.home('c1'), '/churches/c1/meetings');
+      expect(Routes.home('c1'), '/churches/c1/home');
+      expect(ChurchSection.fromPath('home'), ChurchSection.home);
       expect(ChurchSection.fromPath('meetings'), ChurchSection.meetings);
       expect(ChurchSection.fromPath('nope'), isNull);
     });

@@ -11,11 +11,13 @@ import '../features/auth/view/login_page.dart';
 import '../features/auth/view/profile_completion_page.dart';
 import '../features/auth/view/sign_up_page.dart';
 import '../features/bible/view/devotion_detail_page.dart';
+import '../features/bible/view/devotion_plan_page.dart';
 import '../features/church/view/church_explore_page.dart';
 import '../features/church/view/member_gate.dart';
 import '../features/meetings/view/meeting_detail_page.dart';
 import '../features/notifications/view/notifications_page.dart';
 import '../features/meetings/view/meeting_participants_page.dart';
+import '../features/meetings/view/notice_editor_page.dart';
 import '../features/church/view/my_churches_route.dart';
 import '../features/platform/view/activity_log_page.dart';
 import '../features/platform/view/church_registry_page.dart';
@@ -144,6 +146,14 @@ GoRouter buildRouter(SessionNotifier session) {
         ),
       ),
       GoRoute(
+        path: '/churches/:cid/devotion-plan/:id',
+        builder: (context, state) => MemberGate(
+          churchId: state.pathParameters['cid']!,
+          builder: (context, me) =>
+              DevotionPlanPage(me: me, id: state.pathParameters['id']!),
+        ),
+      ),
+      GoRoute(
         path: '/churches/:cid/meeting/:id',
         builder: (context, state) => MemberGate(
           churchId: state.pathParameters['cid']!,
@@ -157,6 +167,26 @@ GoRouter buildRouter(SessionNotifier session) {
           churchId: state.pathParameters['cid']!,
           builder: (context, me) =>
               MeetingParticipantsPage(me: me, id: state.pathParameters['id']!),
+        ),
+      ),
+      // 공지사항 보기 · 작성 · 수정도 교회 틀 밖의 전체 화면이다 (new를 :id보다 먼저 둔다).
+      GoRoute(
+        path: '/churches/:cid/notice/new',
+        builder: (context, state) =>
+            NoticeCreateRoute(churchId: state.pathParameters['cid']!),
+      ),
+      GoRoute(
+        path: '/churches/:cid/notice/:id',
+        builder: (context, state) => NoticeDetailRoute(
+          churchId: state.pathParameters['cid']!,
+          id: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/churches/:cid/notice/:id/edit',
+        builder: (context, state) => NoticeEditRoute(
+          churchId: state.pathParameters['cid']!,
+          id: state.pathParameters['id']!,
         ),
       ),
       // 교회 틀(왼쪽 메뉴) 안의 메뉴들.
@@ -174,12 +204,13 @@ GoRouter buildRouter(SessionNotifier session) {
                   ChurchSection.fromPath(
                     segments.length > 2 ? segments[2] : '',
                   ) ??
-                  ChurchSection.meetings,
+                  ChurchSection.home,
               child: child,
             ),
           );
         },
         routes: [
+          _sectionRoute(ChurchSection.home, const HomeSectionPage()),
           _sectionRoute(ChurchSection.prayer, const PrayerSectionPage()),
           _sectionRoute(ChurchSection.meetings, const MeetingsSectionPage()),
           _sectionRoute(ChurchSection.bible, const BibleSectionPage()),
@@ -214,6 +245,7 @@ GoRouter buildRouter(SessionNotifier session) {
             ChurchSection.meetingSettings,
             const MeetingSettingsSectionPage(),
           ),
+          _sectionRoute(ChurchSection.notices, const NoticeManageSectionPage()),
           _sectionRoute(
             ChurchSection.positions,
             const PositionManageSectionPage(),
@@ -242,7 +274,6 @@ GoRouter buildRouter(SessionNotifier session) {
           ),
           // 예전 주소(홈 · 기도 · 말씀 탭, 페이지, 콘텐츠 관리 등)는 지금의 메뉴로 보낸다.
           for (final old in const [
-            'home',
             'left',
             'intercession',
             'content',

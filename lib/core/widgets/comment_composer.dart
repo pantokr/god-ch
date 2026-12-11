@@ -100,6 +100,7 @@ class _CommentComposerState extends State<CommentComposer> {
               style: IconButton.styleFrom(
                 backgroundColor: widget.sendColor ?? context.palette.brand,
                 foregroundColor: context.palette.onBrand,
+                side: BorderSide.none,
                 disabledForegroundColor: context.palette.ink.withValues(
                   alpha: 0.38,
                 ),

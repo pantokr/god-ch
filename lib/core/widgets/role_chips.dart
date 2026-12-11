@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../icons.dart';
 import '../theme.dart';
+import 'glow.dart';
 
 /// 소속 표시: 인디고 테두리의 각진 표 + 사람들 아이콘. 앱 어디서나 소속은 이 모양이다 (직급은 이름 앞 아이콘 [MemberMark]).
 class AffiliationChip extends StatelessWidget {
@@ -14,8 +15,10 @@ class AffiliationChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     return DecoratedBox(
+      // 스플래시 로고처럼 밝은 면에 그라데이션: 옅은 그라데이션 바탕 + 흰 테두리 + 그라데이션 글자.
       decoration: BoxDecoration(
-        border: Border.all(color: palette.brand.withValues(alpha: 0.55)),
+        gradient: AppDepth.brandSoft(context),
+        border: Border.all(color: palette.surface.withValues(alpha: 0.9)),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Padding(
@@ -23,23 +26,22 @@ class AffiliationChip extends StatelessWidget {
           horizontal: compact ? 6 : 9,
           vertical: compact ? 1.5 : 3.5,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(AppIcons.users, size: compact ? 11 : 13, color: palette.brand),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: palette.brand,
-                  fontSize: compact ? 11 : 12.5,
+        child: GradientMask(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(AppIcons.users, size: compact ? 11 : 13),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: compact ? 11 : 12.5),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

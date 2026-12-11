@@ -22,10 +22,9 @@ import '../../../data/models/permission.dart';
 import '../../../data/models/position.dart';
 import '../../admin/view_model/pending_members_view_model.dart';
 import '../../prayers/view/postit_card.dart';
-import '../../../data/models/tab_access.dart';
-import '../../home/view/affiliation_select.dart';
 import '../../home/view_model/affiliation_choice.dart';
 import '../../notifications/view/notifications_button.dart';
+import '../../meetings/view_model/notice_view_models.dart';
 import 'church_scope.dart';
 import 'edge_bible_ad.dart';
 
@@ -63,6 +62,7 @@ class ChurchShell extends StatelessWidget {
   };
 
   static const _labels = {
+    ChurchSection.home: '홈',
     ChurchSection.prayer: '중보기도',
     ChurchSection.meetings: '모임 일정',
     ChurchSection.bible: '말씀묵상',
@@ -75,6 +75,7 @@ class ChurchShell extends StatelessWidget {
     ChurchSection.prayerSettings: '중보기도 설정',
     ChurchSection.devotionSettings: '말씀묵상 설정',
     ChurchSection.meetingSettings: '모임 일정 설정',
+    ChurchSection.notices: '공지사항 관리',
     ChurchSection.positions: '직급 권한',
     ChurchSection.members: '회원 관리',
     ChurchSection.join: '입장 관리',
@@ -84,6 +85,7 @@ class ChurchShell extends StatelessWidget {
   };
 
   static const _icons = {
+    ChurchSection.home: (AppIcons.house, AppIcons.houseFill),
     ChurchSection.prayer: (AppIcons.handHeart, AppIcons.handHeartFill),
     ChurchSection.meetings: (AppIcons.usersRound, AppIcons.usersRoundFill),
     ChurchSection.bible: (AppIcons.bookOpen, AppIcons.bookOpenFill),
@@ -111,6 +113,7 @@ class ChurchShell extends StatelessWidget {
       AppIcons.calendarCog,
       AppIcons.calendarCogFill,
     ),
+    ChurchSection.notices: (AppIcons.megaphone, AppIcons.megaphone),
     ChurchSection.positions: (AppIcons.shieldCheck, AppIcons.shieldCheckFill),
     ChurchSection.members: (AppIcons.users, AppIcons.usersFill),
     ChurchSection.join: (AppIcons.key, AppIcons.keyFill),
@@ -121,6 +124,7 @@ class ChurchShell extends StatelessWidget {
 
   /// 모든 교인에게 보이는 메뉴(서랍에서만 들어간다): 우리 소속 · 달력.
   static const _everyone = [
+    ChurchSection.mine,
     ChurchSection.people,
     ChurchSection.calendar,
     ChurchSection.preferences,
@@ -145,10 +149,10 @@ class ChurchShell extends StatelessWidget {
 
   /// 하단 탭의 이름 (서랍의 이름과 다르다): 모임 화면은 "일정"으로 부른다.
   static const _tabLabels = {
+    ChurchSection.home: '홈',
     ChurchSection.meetings: '모임 일정',
     ChurchSection.prayer: '중보기도',
     ChurchSection.bible: '말씀묵상',
-    ChurchSection.mine: '내 활동',
   };
 
   /// 하단 탭 한 칸. 지금 보는 곳이 선택된다.
@@ -177,7 +181,9 @@ class ChurchShell extends StatelessWidget {
         (_adminOnly.contains(section) && !me.isAdmin) ||
         // 전체 일정 조회는 일정을 만드는 권한이 있는 사람만 본다.
         (section == ChurchSection.allMeetings &&
-            !me.can(Permission.meetingManage))) {
+            !me.can(Permission.meetingManage)) ||
+        // 공지사항 관리는 일정 관리 권한이 전체인 사람만 본다.
+        (section == ChurchSection.notices && !canManageNotices(me))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) context.go(Routes.home(me.churchId));
       });
@@ -191,7 +197,8 @@ class ChurchShell extends StatelessWidget {
         _adminOnly.contains(section) ||
         _everyone.contains(section) ||
         section == ChurchSection.myMeetings ||
-        section == ChurchSection.allMeetings;
+        section == ChurchSection.allMeetings ||
+        section == ChurchSection.notices;
     final hasList = const {
       ChurchSection.prayer,
       ChurchSection.meetings,
@@ -213,7 +220,7 @@ class ChurchShell extends StatelessWidget {
           userPhotoUrl: me.photoUrl,
           onProfile: () => context.push(Routes.account),
           onSignOut: onSignOut,
-          title: hasList || section == ChurchSection.mine
+          title: hasList || section == ChurchSection.home
               ? _tabLabels[section]
               : _labels[section],
           onBack: fromDrawer
@@ -238,15 +245,6 @@ class ChurchShell extends StatelessWidget {
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (section == ChurchSection.prayer ||
-                        section == ChurchSection.bible)
-                      AffiliationSelect(
-                        feature: section == ChurchSection.prayer
-                            ? PageFeature.prayer
-                            : PageFeature.word,
-                        me: me,
-                        choice: affiliationChoice,
-                      ),
                     // 모임 일정: 모임 신청 알림을 바로 볼 수 있게 알림 버튼을 둔다.
                     if (section == ChurchSection.meetings)
                       NotificationsButton(
@@ -287,12 +285,12 @@ class ChurchShell extends StatelessWidget {
               ],
             ),
           ),
-          // 하단 탭: 일정 · 기도 · 말씀 · 내 활동 (앱 개발자는 회원이 아니라 내 활동이 없다).
+          // 하단 탭(알약): 홈 · 일정 · 기도 · 말씀.
           tabs: [
+            _tab(context, ChurchSection.home),
             _tab(context, ChurchSection.meetings),
             _tab(context, ChurchSection.prayer),
             _tab(context, ChurchSection.bible),
-            if (!me.isOperatorView) _tab(context, ChurchSection.mine),
           ],
           // 서랍: 교역자에게는 관리 메뉴가 있다.
           footer: kEdgeBibleAdEnabled ? const EdgeBibleAd() : null,
@@ -320,15 +318,23 @@ class ChurchShell extends StatelessWidget {
                 _item(context, ChurchSection.calendar),
               ],
             ),
-            // 나: 내 일정 관리(내 활동의 일정과 같은 화면)와 이 기기에서만 쓰는 개인 설정 (모든 교인).
+            // 나: 내 활동 · 내 일정 관리와 이 기기에서만 쓰는 개인 설정 (모든 교인, 앱 개발자는 회원이 아니라 내 활동이 없다).
             SidebarGroup(
               panel: '일반',
               title: '나',
               items: [
+                if (!me.isOperatorView) _item(context, ChurchSection.mine),
                 _item(context, ChurchSection.myMeetings),
                 _item(context, ChurchSection.preferences),
               ],
             ),
+            // 공지: 모임 일정 화면의 공지사항. 일정 관리 권한이 전체인 사람 (교역자 이상 기본).
+            if (canManageNotices(me))
+              SidebarGroup(
+                panel: '관리',
+                title: '공지',
+                items: [_item(context, ChurchSection.notices)],
+              ),
             // 회원: 사람에 관한 일. 입장 요청이 있으면 회원 관리 오른쪽에 숫자가 나온다.
             if (me.canManage)
               SidebarGroup(

@@ -10,6 +10,7 @@ import '../../../core/icons.dart';
 import '../../../core/layout/page_frame.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/app_loader.dart';
+import '../../../core/widgets/glow.dart';
 import '../../../core/widgets/thumbnail_avatar.dart';
 import '../../../data/models/meeting.dart';
 import '../../../data/models/member.dart';
@@ -193,7 +194,10 @@ class _CalendarPageState extends State<CalendarPage> {
                             borderRadius: BorderRadius.circular(99),
                             color: isSelected
                                 ? palette.onBrand.withValues(alpha: 0.9)
-                                : palette.brand,
+                                : null,
+                            gradient: isSelected
+                                ? null
+                                : AppDepth.brand(context),
                           ),
                         ),
                       if (hasMeeting && hasBirthday) const SizedBox(width: 3),
@@ -430,7 +434,8 @@ class _Legend extends StatelessWidget {
         width: bar ? 14 : 7,
         height: bar ? 4 : 7,
         decoration: BoxDecoration(
-          color: color,
+          color: bar ? null : color,
+          gradient: bar ? AppDepth.brand(context) : null,
           borderRadius: BorderRadius.circular(99),
         ),
       ),
@@ -452,10 +457,10 @@ class _Badge extends StatelessWidget {
     width: 40,
     height: 40,
     decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.12),
+      gradient: AppDepth.brandSoft(context),
       borderRadius: BorderRadius.circular(AppRadius.card),
     ),
-    child: Icon(icon, size: 20, color: color),
+    child: GradientIcon(icon, size: 20),
   );
 }
 
@@ -541,20 +546,24 @@ class _Bubble extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     // 종류(모임 · 생일) 표시: 서랍의 숫자 배지와 같은 각진 모서리.
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
+                    // 모임은 앱의 그라데이션 꼬리표, 생일은 보조 포인트색.
+                    if (color == palette.brand)
+                      GradientPill(label)
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(color: color, fontSize: 12),
+                        ),
                       ),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                      ),
-                      child: Text(
-                        label,
-                        style: TextStyle(color: color, fontSize: 12),
-                      ),
-                    ),
                   ],
                 ),
               ),

@@ -68,6 +68,12 @@ enum Permission {
   ),
 
   // ---- 말씀묵상 ----
+  devotionPlan(
+    'devotion.plan',
+    '묵상 모임 관리',
+    PermissionGroup.devotion,
+    staffDefault: true,
+  ),
   devotionPost(
     'devotion.post',
     '글 관리',
@@ -182,6 +188,7 @@ enum Permission {
   bool get scoped => switch (this) {
     prayerPost ||
     prayerEngage ||
+    devotionPlan ||
     devotionPost ||
     devotionEngage ||
     meetingManage ||
@@ -195,7 +202,8 @@ enum Permission {
     prayerPost => '제목 작성 · 수정 · 삭제',
     prayerEngage => '반응 · 댓글 작성 · 삭제',
     prayerPrivate => '비공개 글 보기',
-    devotionPost => '글 작성 · 수정 · 삭제',
+    devotionPlan => '모임 만들기 · 수정 · 삭제',
+    devotionPost => '타인 글 수정 · 삭제',
     devotionEngage => '반응 · 댓글 작성 · 삭제',
     devotionPrivate => '비공개 글 보기',
     meetingManage => '일정 만들기 · 수정 · 삭제',
@@ -215,7 +223,7 @@ enum Permission {
     devotionEngage ||
     meetingJoin => PermissionKind.create,
     prayerPrivate || devotionPrivate => PermissionKind.view,
-    meetingManage => PermissionKind.delete,
+    meetingManage || devotionPlan => PermissionKind.delete,
     _ => PermissionKind.manage,
   };
 

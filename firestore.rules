@@ -33,7 +33,7 @@ service cloud.firestore {
     function delegable() {
       return ['member.manage', 'affiliation.edit',
               'prayer.post', 'prayer.engage', 'prayer.private',
-              'devotion.post', 'devotion.engage', 'devotion.private',
+              'devotion.plan', 'devotion.post', 'devotion.engage', 'devotion.private',
               'meeting.manage', 'meeting.participants', 'meeting.join'];
     }
     // 교회가 정한 적이 없을 때 교역자가 갖는 권한 (lib/data/models/permission.dart의 Permission.staffDefault와 같다).
@@ -41,7 +41,7 @@ service cloud.firestore {
     function staffDefaults() {
       return ['member.manage',
               'prayer.post', 'prayer.engage', 'prayer.private',
-              'devotion.post', 'devotion.engage', 'devotion.private',
+              'devotion.plan', 'devotion.post', 'devotion.engage', 'devotion.private',
               'meeting.manage', 'meeting.participants', 'meeting.join'];
     }
     // 교회가 정한 적이 없을 때 회원이 갖는 권한 (지금까지 회원이 하던 일: Permission.memberDefault와 같다).
@@ -115,11 +115,17 @@ service cloud.firestore {
         || meetingAffs(d).hasAny(get(memberPath(cid)).data.get('affiliationIds', []))
         || isStaff(cid);
     }
-    // 말씀묵상 한 편을 이 사람이 볼 수 있는가: 공개이거나 비공개 조회 권한이 있고, 교역자 이상이거나 자기 소속의 글이다.
+    // 묵상 모임이 이 사람에게 열려 있는가: 교역자 이상이거나, 모임의 공개 소속 중 하나라도 내 소속이다.
+    function planOpen(cid, pid) {
+      return isStaff(cid)
+        || get(/databases/$(database)/documents/churches/$(cid)/devotionPlans/$(pid)).data.get('affiliationIds', [])
+             .hasAny(get(memberPath(cid)).data.get('affiliationIds', []));
+    }
+    // 말씀묵상 한 편을 이 사람이 볼 수 있는가: 공개이거나 비공개 조회 권한이 있고, 그 글의 묵상 모임이 열려 있다.
     function devotionOpen(cid, did) {
       let d = get(/databases/$(database)/documents/churches/$(cid)/devotions/$(did)).data;
       return (d.get('visibility', 'public') == 'public' || isAll(cid, 'devotion.private'))
-        && inAff(cid, d.get('affiliationId', null));
+        && planOpen(cid, d.get('planId', ''));
     }
     function isOpen(cid, pid) {
       return prayer(cid, pid).visibility == 'public'
@@ -214,6 +220,21 @@ service cloud.firestore {
         && d.date is timestamp
         // 첫 벌 말고 더해진 말씀 · 묵상은 최대 9벌이다 (한 글에 모두 10벌).
         && d.get('extras', []) is list && d.get('extras', []).size() <= 9;
+    }
+    // 묵상 모임 문서의 형식 (DevotionPlan.maxTitle · maxDescription · maxAffiliations · maxDays와 같다).
+    function planValid(d) {
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 24
+        && d.get('description', '') is string && d.get('description', '').size() <= 500
+        && d.affiliationIds is list && d.affiliationIds.size() >= 1 && d.affiliationIds.size() <= 20
+        && d.startDate is timestamp
+        && d.readings is list && d.readings.size() >= 1 && d.readings.size() <= 1200;
+    }
+    // 이 묵상 모임에 [day]번째 날 글을 쓸 수 있는가: 지우지 않은 모임의 참여자이고, 읽기표 안의 날이다.
+    function planWritable(cid, pid, day) {
+      let p = get(/databases/$(database)/documents/churches/$(cid)/devotionPlans/$(pid)).data;
+      return p.get('deleted', false) == false
+        && request.auth.uid in p.get('participantIds', [])
+        && day < p.readings.size();
     }
     // 목록(좋아요 · 참여자)에서 바뀐 사람이 나 하나뿐인가: 더하거나 빼는 것이 내 uid뿐이다.
     // 같은 uid를 여러 번 넣어 정원 · 좋아요 수를 부풀리지 못하게, 결과 목록에는 중복이 없어야 한다.
@@ -378,7 +399,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'userName', 'type', 'churchId', 'targetId', 'summary', 'createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.createdAt == request.time
-        && request.resource.data.type in ['access', 'login', 'logout', 'signUp', 'passwordChange', 'accountDelete', 'profileEdit', 'joinRequest', 'memberLeave', 'prayerCreate', 'prayerEdit', 'prayerDelete', 'prayerRestore', 'prayerComment', 'privatePrayerView', 'devotionCreate', 'devotionEdit', 'devotionDelete', 'devotionReflection', 'meetingCreate', 'meetingEdit', 'meetingDelete', 'meetingJoin', 'meetingLeave', 'meetingComment', 'memberApprove', 'memberReject', 'memberRemove', 'memberRole', 'memberBlock', 'positionChange', 'affiliationChange']
+        && request.resource.data.type in ['access', 'login', 'logout', 'signUp', 'passwordChange', 'accountDelete', 'profileEdit', 'joinRequest', 'memberLeave', 'prayerCreate', 'prayerEdit', 'prayerDelete', 'prayerRestore', 'prayerComment', 'privatePrayerView', 'devotionCreate', 'devotionEdit', 'devotionDelete', 'devotionReflection', 'devotionPlanCreate', 'devotionPlanEdit', 'devotionPlanDelete', 'devotionPlanJoin', 'devotionPlanLeave', 'meetingCreate', 'meetingEdit', 'meetingDelete', 'meetingJoin', 'meetingLeave', 'meetingComment', 'memberApprove', 'memberReject', 'memberRemove', 'memberRole', 'memberBlock', 'positionChange', 'affiliationChange']
         && request.resource.data.get('userName', '') is string && request.resource.data.get('userName', '').size() <= 60
         && request.resource.data.get('churchId', '') is string && request.resource.data.get('churchId', '').size() <= 64
         && request.resource.data.get('targetId', '') is string && request.resource.data.get('targetId', '').size() <= 64
@@ -809,7 +830,8 @@ service cloud.firestore {
       match /settings/meeting {
         allow get: if isActive(churchId) || isPlatformAdmin();
         allow create, update: if isOwner(churchId)
-          && request.resource.data.keys().hasOnly(['allowLikes', 'allowComments', 'commentsPublic', 'showLikeCount', 'showViews'])
+          && request.resource.data.keys().hasOnly(['allowLikes', 'allowComments', 'commentsPublic', 'showLikeCount', 'showViews', 'showNotices'])
+          && request.resource.data.get('showNotices', true) is bool
           && request.resource.data.allowLikes is bool
           && request.resource.data.allowComments is bool
           && request.resource.data.commentsPublic is bool
@@ -1079,6 +1101,37 @@ service cloud.firestore {
 
       // ---- 모임: 교인이 만들면 모임장이 되고, 다른 교인은 참여를 신청한다 ----
       // 정원은 규칙이 막는다 (참여자가 정원을 넘을 수 없다). 지우지 않고 deleted 표시만 남긴다.
+      // ---- 모임 일정 공지사항: 교인이 읽고, 일정 관리 권한이 전체인 사람이 쓰고 고치고 지운다 ----
+      // 본문(blocks)은 글 {'text'} · 이미지 {'image'} 덩어리의 목록이다 (lib/data/models/notice.dart의 Notice와 같다).
+      match /notices/{noticeId} {
+        // 게시된 공지만 교인이 읽는다. 게시하지 않은 공지는 일정 관리(전체) 권한이 있는 사람만 읽는다.
+        allow read: if isPlatformAdmin()
+          || (isActive(churchId)
+              && (resource.data.get('published', true) == true || isAll(churchId, 'meeting.manage')));
+        allow create: if request.resource.data.keys().hasOnly(['title', 'blocks', 'imageUrl', 'published', 'authorId', 'authorName', 'createdAt', 'updatedAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 40
+          && request.resource.data.blocks is list
+          && request.resource.data.blocks.size() > 0 && request.resource.data.blocks.size() <= 60
+          && request.resource.data.get('imageUrl', '') is string && request.resource.data.get('imageUrl', '').size() <= 1000
+          && request.resource.data.get('published', true) is bool
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 40
+          && request.resource.data.createdAt == request.time
+          && isAll(churchId, 'meeting.manage');
+        // 수정 시각은 내용을 고칠 때만 쓴다 (게시 상태만 바꿀 때는 건드리지 않는다).
+        allow update: if changed().hasOnly(['title', 'blocks', 'imageUrl', 'published', 'updatedAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 40
+          && request.resource.data.blocks is list
+          && request.resource.data.blocks.size() > 0 && request.resource.data.blocks.size() <= 60
+          && request.resource.data.get('imageUrl', '') is string && request.resource.data.get('imageUrl', '').size() <= 1000
+          && request.resource.data.get('published', true) is bool
+          && (!changed().hasAny(['updatedAt']) || request.resource.data.updatedAt == request.time)
+          && isAll(churchId, 'meeting.manage');
+        allow delete: if isAll(churchId, 'meeting.manage');
+      }
+
       match /meetings/{meetingId} {
         allow read: if isActive(churchId) || isPlatformAdmin();
         // 모임은 교역자 이상이 만든다.
@@ -1234,25 +1287,78 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // ---- 말씀묵상(성경): 승인된 교인이 읽고, 교역자 · 교회 관리자(와 앱 개발자)가 글을 게시한다 ----
+      // ---- 말씀묵상 모임: 읽기표가 있는 묵상 커리큘럼. 묵상 모임 관리 권한이 있는 사람이 만들고, 공개 소속의 교인이 참여한다 ----
+      // 글자 수 · 개수 제한은 lib/data/models/devotion_plan.dart의 DevotionPlan과 같다.
+      match /devotionPlans/{planId} {
+        allow read: if isActive(churchId) || isPlatformAdmin();
+        allow create: if can(churchId, 'devotion.plan')
+          && request.resource.data.keys().hasOnly(['title', 'description', 'affiliationIds', 'startDate', 'readings',
+               'participantIds', 'createdBy', 'creatorName', 'deleted', 'createdAt'])
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.participantIds == [request.auth.uid]
+          && request.resource.data.deleted == false
+          && request.resource.data.creatorName is string && request.resource.data.creatorName.size() <= 40
+          && planValid(request.resource.data)
+          // 교인은 자기 소속에만 연다.
+          && (isStaff(churchId)
+              || request.resource.data.affiliationIds.toSet().difference(get(memberPath(churchId)).data.get('affiliationIds', []).toSet()).size() == 0);
+        allow update: if resource.data.get('deleted', false) == false && (
+          // 내용 고치기: 만든 사람(권한이 있을 때) 또는 범위가 전체인 사람.
+          (changed().hasOnly(['title', 'description', 'affiliationIds', 'startDate', 'readings', 'updatedAt'])
+            && planValid(request.resource.data)
+            && (resource.data.createdBy == request.auth.uid
+                ? can(churchId, 'devotion.plan')
+                : isAll(churchId, 'devotion.plan')))
+          // 지우기(지운 표시만 남긴다).
+          || (changed().hasOnly(['deleted', 'deletedAt', 'deletedBy'])
+            && request.resource.data.deleted == true
+            && request.resource.data.deletedBy == request.auth.uid
+            && (resource.data.createdBy == request.auth.uid
+                ? can(churchId, 'devotion.plan')
+                : isAll(churchId, 'devotion.plan')))
+          // 참여 · 그만두기: 나만 더하거나 뺀다. 공개 소속의 교인만 참여한다.
+          || (changed().hasOnly(['participantIds'])
+            && onlyMeDiff(resource.data.get('participantIds', []), request.resource.data.participantIds)
+            && isActive(churchId)
+            && (isStaff(churchId)
+                || resource.data.affiliationIds.hasAny(get(memberPath(churchId)).data.get('affiliationIds', []))))
+        );
+        allow delete: if false;
+      }
+
+      // ---- 묵상 모임 참여자별 진척: 문서 ID가 uid, 본인만 쓴다 (묵상 글을 올린 날 번호들) ----
+      match /devotionPlans/{planId}/progress/{userId} {
+        allow read: if isPlatformAdmin() || (isActive(churchId) && planOpen(churchId, planId));
+        allow create, update: if isActive(churchId)
+          && userId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['name', 'photoUrl', 'done', 'updatedAt'])
+          && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 40
+          && request.resource.data.get('photoUrl', '') is string && request.resource.data.get('photoUrl', '').size() <= 1000
+          && request.resource.data.done is list && request.resource.data.done.size() <= 1200
+          && planOpen(churchId, planId);
+        allow delete: if false;
+      }
+
+      // ---- 말씀묵상 글: 묵상 모임 참여자가 읽기표의 날마다 올린다. 모임의 공개 소속 교인이 읽는다 ----
       match /devotions/{contentId} {
-        // 비공개 글은 말씀묵상 비공개 조회 권한이 있는 사람만 읽는다. 공개 글만 묻는 조회(visibility == 'public')는 누구나 된다.
-        // 교인은 자기가 속한 소속의 글만 읽는다 (조회는 소속마다 따로 묻는다).
+        // 본인 글은 늘 읽는다. 그 밖에는 공개이거나 비공개 조회 권한이 있고, 글의 묵상 모임이 열려 있어야 한다
+        // (교인의 조회는 모임마다 planId 조건으로 묻는다).
         allow read: if isPlatformAdmin()
           || (isActive(churchId)
-              && (resource.data.visibility == 'public' || isAll(churchId, 'devotion.private'))
-              && inAff(churchId, resource.data.get('affiliationId', null)));
-        allow create: if can(churchId, 'devotion.post')
+              && (resource.data.get('createdBy', '') == request.auth.uid
+                  || ((resource.data.visibility == 'public' || isAll(churchId, 'devotion.private'))
+                      && planOpen(churchId, resource.data.get('planId', '')))));
+        allow create: if isActive(churchId)
           && request.resource.data.keys().hasOnly(['title', 'body', 'meditation', 'extras', 'date', 'views', 'likedBy', 'createdBy',
-               'authorName', 'authorPhotoUrl', 'affiliationId', 'visibility', 'createdAt', 'authorHidden'])
-          && request.resource.data.visibility in ['public', 'private']
+               'authorName', 'authorPhotoUrl', 'planId', 'day', 'visibility', 'createdAt', 'authorHidden'])
+          && request.resource.data.visibility == 'public'
           // 작성자 비공개는 교회가 허용했을 때만 쓸 수 있다.
           && request.resource.data.get('authorHidden', false) is bool
           && (!request.resource.data.get('authorHidden', false) || devotionFlag(churchId, 'allowAnonymous', false))
-          // 글마다 소속이 하나 있어야 한다 ("전체"는 없다). 교인은 자기 소속에만 쓴다.
-          && request.resource.data.get('affiliationId', null) is string
-          && (isStaff(churchId)
-              || request.resource.data.affiliationId in get(memberPath(churchId)).data.get('affiliationIds', []))
+          // 참여 중인 묵상 모임의 읽기표 안의 날에만 쓴다.
+          && request.resource.data.planId is string
+          && request.resource.data.day is int && request.resource.data.day >= 0
+          && planWritable(churchId, request.resource.data.planId, request.resource.data.day)
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.get('authorName', '') is string
           && request.resource.data.get('authorName', '').size() <= 40
@@ -1262,30 +1368,22 @@ service cloud.firestore {
           && request.resource.data.get('views', 0) == 0
           && request.resource.data.get('likedBy', []) == []
           && contentValid(request.resource.data);
-        allow update: if (changed().hasOnly(['title', 'body', 'meditation', 'extras', 'date', 'affiliationId', 'visibility', 'authorHidden', 'updatedAt'])
-            && request.resource.data.visibility in ['public', 'private']
+        allow update: if (changed().hasOnly(['title', 'body', 'meditation', 'extras', 'date', 'authorHidden', 'updatedAt'])
             // 작성자 비공개는 새로 켤 때만 교회의 허용이 필요하다.
             && (!changed().hasAny(['authorHidden'])
                 || request.resource.data.authorHidden == false
                 || devotionFlag(churchId, 'allowAnonymous', false))
-            && request.resource.data.get('affiliationId', null) is string
             && contentValid(request.resource.data)
-            && can(churchId, 'devotion.post')
-            // 남이 쓴 글은 글 관리 범위가 "전체"인 사람만 고친다 (범위가 본인만이면 본인 글만). 삭제와 같은 기준이다.
-            && (resource.data.get('createdBy', '') == request.auth.uid || isAll(churchId, 'devotion.post'))
-            && inAff(churchId, resource.data.get('affiliationId', null))
-            && (isStaff(churchId)
-                || (request.resource.data.get('affiliationId', null) != null
-                    && request.resource.data.affiliationId in get(memberPath(churchId)).data.get('affiliationIds', []))))
-          // 글 삭제(지운 표시만 남긴다): 본인 글은 글을 쓸 수 있으면 누구나, 타인 글은 타인 글 삭제 권한이 있어야 한다.
+            && isActive(churchId)
+            // 본인 글은 본인이, 남이 쓴 글은 글 관리 범위가 "전체"인 사람만 고친다.
+            && (resource.data.get('createdBy', '') == request.auth.uid || isAll(churchId, 'devotion.post')))
+          // 글 삭제(지운 표시만 남긴다): 본인 글은 본인이, 타인 글은 글 관리 범위가 전체인 사람.
           || (changed().hasOnly(['deleted', 'deletedAt', 'deletedBy'])
             && resource.data.get('deleted', false) == false
             && request.resource.data.deleted == true
             && request.resource.data.deletedBy == request.auth.uid
-            && (resource.data.get('createdBy', '') == request.auth.uid
-                ? can(churchId, 'devotion.post')
-                : isAll(churchId, 'devotion.post'))
-            && inAff(churchId, resource.data.get('affiliationId', null)))
+            && isActive(churchId)
+            && (resource.data.get('createdBy', '') == request.auth.uid || isAll(churchId, 'devotion.post')))
           // 교인: 조회수 +1, 좋아요 누르기 · 취소 (한 번에 하나만)
           || (resource.data.get('deleted', false) == false
             && ((changed().hasOnly(['views']) && viewBump())
@@ -1295,10 +1393,10 @@ service cloud.firestore {
                     && devotionOpt(churchId, 'allowLikes')
                     && onlyMeDiff(resource.data.get('likedBy', []), request.resource.data.likedBy)
                     && can(churchId, 'devotion.engage')))
-            // 볼 수 있는 글에만 조회수 · 읽음 · 좋아요를 남긴다 (공개이거나 비공개 조회 권한, 그리고 자기 소속).
-            && inAff(churchId, resource.data.get('affiliationId', null))
+            && isActive(churchId)
+            // 볼 수 있는 글에만 조회수 · 읽음 · 좋아요를 남긴다.
             && (resource.data.visibility == 'public' || isAll(churchId, 'devotion.private'))
-            && isActive(churchId));
+            && planOpen(churchId, resource.data.get('planId', '')));
         // 글은 지우지 않고 deleted 표시만 남긴다.
         allow delete: if false;
       }

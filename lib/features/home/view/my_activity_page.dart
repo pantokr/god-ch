@@ -13,7 +13,6 @@ import '../../../core/mvvm/view_model_builder.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/app_loader.dart';
 import '../../../core/widgets/shadow_switch.dart';
-import '../../../core/widgets/stat_icons.dart' show Pastel;
 import '../../../core/widgets/sort_pad.dart';
 import '../../../core/widgets/view_mode_toggle.dart';
 import '../../../data/models/affiliation.dart';
@@ -23,7 +22,6 @@ import '../../../data/models/meeting.dart';
 import '../../../data/models/member.dart';
 import '../../../data/models/my_comment.dart';
 import '../../../data/models/prayer.dart';
-import '../../../data/models/permission.dart';
 import '../../../data/models/prayer_settings.dart';
 import '../../bible/view/bible_page.dart' show DevotionCard;
 import '../../meetings/view/meeting_format.dart';
@@ -33,6 +31,8 @@ import '../../meetings/view_model/my_meetings_view_model.dart';
 import '../../prayers/view/prayer_board_page.dart' show PrayerTile;
 import '../view_model/my_posts_view_model.dart';
 import 'content_widgets.dart';
+import '../../../core/widgets/glow.dart';
+import '../../../core/image_ratio.dart';
 
 /// "내 활동": 위에는 내가 참여 신청한 일정이 좌우로 밀리는 카드로 있고(자세히 보기에서 참여 예정 · 관심 · 완료 일정),
 /// 아래에는 내가 쓴 중보기도와 말씀묵상을 한 목록으로 모아 종류별로 거른다.
@@ -72,7 +72,10 @@ class _MySchedule extends StatelessWidget {
 
   /// 카드 높이: 썸네일 · 여백은 고정이고, 글 영역은 글씨 배율에 따라 커진다 (고정이면 글씨가 커질 때 넘친다).
   static double heightOf(BuildContext context) =>
-      108 + 22 + 92 * MediaQuery.textScalerOf(context).scale(1);
+      thumbHeight + 22 + 92 * MediaQuery.textScalerOf(context).scale(1);
+
+  /// 썸네일 높이: 카드 안쪽 폭(테두리 1px씩 뺀)에 앱의 썸네일 비율을 맞춘다.
+  static const thumbHeight = (_cardWidth - 2) / ImageRatio.cover;
 
   @override
   Widget build(BuildContext context) {
@@ -183,7 +186,7 @@ class _SlideCard extends StatelessWidget {
             children: [
               // 썸네일 안쪽 왼쪽 위에 남은 자리와 D-N 배지.
               SizedBox(
-                height: 108,
+                height: _MySchedule.thumbHeight,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -278,8 +281,6 @@ class _MyPostsState extends State<_MyPosts> {
           scope.reflections,
           me.churchId,
           me.id,
-          includePrivate: me.canAll(Permission.devotionPrivate),
-          affiliationIds: me.isStaff ? null : me.affiliationIds,
         )..initDefaults(sort: scope.preferences.sortOf('mine'));
       },
       builder: (context, vm) => Column(
@@ -511,17 +512,7 @@ class _CommentList extends StatelessWidget {
                     // 어디에 단 댓글인지: 분류(유채색)와 글 제목(무채색)은 각각의 말풍선에 (왼쪽), 날짜는 오른쪽 끝.
                     Row(
                       children: [
-                        _Bubble(
-                          color: Pastel.hue(c.target.index)
-                              .withValues(alpha: 0.28),
-                          child: Text(
-                            c.target.label,
-                            style: TextStyle(
-                              color: palette.ink,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ),
+                        GradientPill(c.target.label, fontSize: 12.5),
                         if (c.targetTitle.isNotEmpty) ...[
                           const SizedBox(width: 6),
                           Expanded(
@@ -529,32 +520,10 @@ class _CommentList extends StatelessWidget {
                               alignment: Alignment.centerLeft,
                               child: c.target == CommentTarget.prayer
                                   // 중보기도: 그 사람을 향해 보냈다는 표시로, 이름 앞에 보냄 아이콘이 붙는다.
-                                  ? _Bubble(
-                                      color: palette.accent.withValues(
-                                        alpha: 0.18,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            AppIcons.paperPlaneRight,
-                                            size: 13,
-                                            color: palette.accent,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Flexible(
-                                            child: Text(
-                                              c.targetTitle,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: palette.ink,
-                                                fontSize: 12.5,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                  ? GradientPill(
+                                      c.targetTitle,
+                                      icon: AppIcons.paperPlaneRight,
+                                      fontSize: 12.5,
                                     )
                                   : _Bubble(
                                       color: palette.ink.withValues(

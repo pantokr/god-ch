@@ -39,11 +39,9 @@ class MyPostsViewModel extends ViewModel {
     ContentRepository contents,
     ReflectionRepository reflections,
     String churchId,
-    String uid, {
-    bool includePrivate = false,
-    List<String>? affiliationIds,
-  }) : _prayerRepo = prayerRepo,
-       _churchId = churchId {
+    String uid,
+  ) : _prayerRepo = prayerRepo,
+      _churchId = churchId {
     // 종류를 빠르게 오가도 구독이 반복해서 붙고 떨어지지 않도록, 한 번만 구독해 값을 들고 있는다.
     _subs.add(
       prayerRepo
@@ -61,17 +59,10 @@ class MyPostsViewModel extends ViewModel {
     );
     _subs.add(
       contents
-          .latest(
-            churchId,
-            includePrivate: includePrivate,
-            affiliationIds: affiliationIds,
-          )
+          .mine(churchId)
           .listen(
             (list) {
-              devotionList = [
-                for (final c in list)
-                  if (c.authorId == uid) c,
-              ];
+              devotionList = list;
               notifyListeners();
             },
             onError: (Object e) {

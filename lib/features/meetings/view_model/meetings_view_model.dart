@@ -66,6 +66,12 @@ class MeetingsViewModel extends ViewModel {
     notifyListeners();
   }
 
+  /// 일정 탭의 '참여 가능 일정만 보기' 체크박스: 켜면 신청 가능, 끄면 오는 일정(종료 전 전부).
+  bool get openOnly => _filter == MeetingFilter.open;
+
+  void setOpenOnly(bool value) =>
+      setFilter(value ? MeetingFilter.open : MeetingFilter.upcoming);
+
   /// 지금 보기에 맞는 모임인가.
   bool shows(Meeting m) => switch (_filter) {
     MeetingFilter.open => !(m.ended || m.isFull),

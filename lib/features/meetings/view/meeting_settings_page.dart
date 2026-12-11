@@ -16,7 +16,7 @@ import '../../../data/models/meeting_settings.dart';
 import '../../../data/models/member.dart';
 import '../data/meeting_repository.dart';
 
-/// 모임 일정 설정 (교회 운영자): 좋아요 · 댓글 · 조회수를 어떻게 운영할지 정한다.
+/// 모임 일정 설정 (교회 운영자): 공지사항 표시와 좋아요 · 댓글 · 조회수를 어떻게 운영할지 정한다.
 /// 말씀묵상 설정과 같은 틀이다: 묶음마다 체크 항목이 있고, 맨 아래 저장 버튼으로 한 번에 저장한다.
 class MeetingSettingsPage extends StatelessWidget {
   const MeetingSettingsPage({super.key, required this.me});
@@ -117,6 +117,16 @@ class _Panel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        SettingsTable(
+          title: '공지',
+          rows: [
+            SettingRow(
+              label: '공지사항 표시',
+              value: s.showNotices,
+              onChanged: (v) => onChanged(s.copyWith(showNotices: v)),
+            ),
+          ],
+        ),
         SettingsTable(
           title: '공개',
           rows: [

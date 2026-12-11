@@ -9,26 +9,21 @@ import '../../../core/theme.dart';
 import '../../../data/models/affiliation.dart';
 import '../../../data/models/tab_access.dart';
 import '../../../data/models/member.dart';
-import '../view_model/affiliation_choice.dart';
 import '../view_model/group_access_view_model.dart';
-import 'affiliation_select.dart';
 
 /// 중보기도 · 성경 화면의 입구: 미배정 교인을 가려낸다.
-/// - 속한 소속이 없는 교인은 미배정 안내만 보인다.
-/// - 아니면 위쪽 탭에서 고른 소속([choice])을 [builder]에 넘긴다. 속한 소속이 없거나 교역자가 "전체"를 고르면 null(교회 전체)이다.
+/// 속한 소속이 없는 교인은 미배정 안내만 보이고, 아니면 [builder]를 그린다 (소속은 고르지 않고 내 소속 글을 모두 본다).
 class FeatureGate extends StatelessWidget {
   const FeatureGate({
     super.key,
     required this.feature,
     required this.me,
-    required this.choice,
     required this.builder,
   });
 
   final PageFeature feature;
   final Member me;
-  final AffiliationChoice choice;
-  final Widget Function(BuildContext context, Affiliation? affiliation) builder;
+  final Widget Function(BuildContext context) builder;
 
   @override
   Widget build(BuildContext context) {
@@ -49,11 +44,7 @@ class FeatureGate extends StatelessWidget {
           final access = TabAccess.of(feature, me, affs.data!);
           if (access.unassigned) return const _Notice('소속 미배정');
           if (access.blocked) return _NotAllowed(feature: feature);
-          return ListenableBuilder(
-            listenable: choice,
-            builder: (context, _) =>
-                builder(context, chosenAffiliation(access, choice, me)),
-          );
+          return builder(context);
         },
       ),
     );

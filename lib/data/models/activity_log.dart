@@ -40,6 +40,11 @@ enum ActivityType {
   devotionEdit('devotionEdit', '말씀묵상 수정', ActivityGroup.devotion),
   devotionDelete('devotionDelete', '말씀묵상 삭제', ActivityGroup.devotion),
   devotionReflection('devotionReflection', '말씀묵상 나눔', ActivityGroup.devotion),
+  devotionPlanCreate('devotionPlanCreate', '묵상 모임 만들기', ActivityGroup.devotion),
+  devotionPlanEdit('devotionPlanEdit', '묵상 모임 수정', ActivityGroup.devotion),
+  devotionPlanDelete('devotionPlanDelete', '묵상 모임 삭제', ActivityGroup.devotion),
+  devotionPlanJoin('devotionPlanJoin', '묵상 모임 참여', ActivityGroup.devotion),
+  devotionPlanLeave('devotionPlanLeave', '묵상 모임 참여 취소', ActivityGroup.devotion),
   // 모임
   meetingCreate('meetingCreate', '모임 만들기', ActivityGroup.meeting),
   meetingEdit('meetingEdit', '모임 수정', ActivityGroup.meeting),

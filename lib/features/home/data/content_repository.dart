@@ -60,80 +60,82 @@ class ContentRepository {
   Future<void> saveSettings(String churchId, DevotionSettings settings) =>
       _settings(churchId).set(settings.toMap());
 
-  /// 날짜가 최근인 순. 지워진 글은 뺀다.
-  /// [affiliationIds]가 있으면 그 소속들의 글만 읽는다 (교역자 이상이 아닌 교인은 자기 소속의 글만 볼 수 있어서
-  /// 소속마다 따로 물어 합친다). 비어 있으면(미배정) 아무 글도 읽지 않는다.
-  Stream<List<ChurchContent>> latest(
-    String churchId, {
-    int limit = 30,
-    bool includePrivate = false,
-    List<String>? affiliationIds,
-  }) {
-    if (affiliationIds != null) {
-      return _latestIn(
-        churchId,
-        affiliationIds,
-        limit: limit,
-        includePrivate: includePrivate,
-      );
-    }
-    // 비공개 글을 볼 수 없는 사람은 공개 글만 묻는다 (규칙이 비공개 글이 섞인 조회를 막는다).
-    // 이 경우 서버 정렬이 없어 최근 글을 화면에서 가려낸다.
-    final query = includePrivate
-        ? _col(churchId).orderBy('date', descending: true).limit(limit + 20)
-        : _col(churchId).where('visibility', isEqualTo: 'public').limit(300);
-    return query.snapshots().map((s) {
-      final list =
-          [
-              for (final d in s.docs)
-                ChurchContent.fromDoc(ContentKind.devotion, d),
-            ].where((c) => !c.deleted).toList()
-            ..sort((a, b) => b.date.compareTo(a.date));
-      return list.take(limit).toList();
-    });
-  }
+  List<ChurchContent> _toList(QuerySnapshot<Json> s) =>
+      [for (final d in s.docs) ChurchContent.fromDoc(ContentKind.devotion, d)]
+          .where((c) => !c.deleted)
+          .toList();
 
-  /// 소속마다 따로 읽은 글을 하나로 합친다 (최근 날짜순).
-  Stream<List<ChurchContent>> _latestIn(
+  /// 한 묵상 모임의 글 (최근 날짜순). 규칙이 모임의 공개 범위로 막으므로 모임 아이디 조건이 꼭 있어야 한다.
+  Stream<List<ChurchContent>> ofPlan(
     String churchId,
-    List<String> affiliationIds, {
-    required int limit,
-    required bool includePrivate,
+    String planId, {
+    int limit = 300,
+  }) =>
+      _col(churchId)
+          .where('planId', isEqualTo: planId)
+          .where('visibility', isEqualTo: 'public')
+          .limit(limit)
+          .snapshots()
+          .map((s) => _toList(s)..sort((a, b) => b.date.compareTo(a.date)));
+
+  /// 여러 묵상 모임의 글을 하나로 합친다 (최근 날짜순, 모임마다 따로 묻는다).
+  /// [planIds]가 바뀌면 새 목록으로 다시 묻는다. 모임이 없으면 빈 목록이다.
+  Stream<List<ChurchContent>> ofPlans(
+    String churchId,
+    Stream<List<String>> planIds, {
+    int perPlan = 60,
+    int limit = 150,
   }) {
-    if (affiliationIds.isEmpty) return Stream.value(const <ChurchContent>[]);
     late final StreamController<List<ChurchContent>> controller;
-    final subs = <StreamSubscription<QuerySnapshot<Json>>>[];
+    final subs = <String, StreamSubscription<List<ChurchContent>>>{};
     final parts = <String, List<ChurchContent>>{};
+    StreamSubscription<List<String>>? idsSub;
+    var ready = false;
     void emit() {
+      if (!ready || controller.isClosed) return;
+      // 모든 모임의 첫 응답이 오기 전에는 빈 목록을 보내지 않는다 (깜빡임 방지).
+      if (subs.keys.any((id) => !parts.containsKey(id))) return;
       final all = [for (final l in parts.values) ...l]
         ..sort((a, b) => b.date.compareTo(a.date));
-      if (!controller.isClosed) controller.add(all.take(limit).toList());
+      controller.add(all.take(limit).toList());
     }
 
     controller = StreamController<List<ChurchContent>>(
       onListen: () {
-        for (final id in affiliationIds) {
-          var q = _col(churchId).where('affiliationId', isEqualTo: id);
-          if (!includePrivate) q = q.where('visibility', isEqualTo: 'public');
-          subs.add(
-            q.limit(300).snapshots().listen((s) {
-              parts[id] = [
-                for (final d in s.docs)
-                  ChurchContent.fromDoc(ContentKind.devotion, d),
-              ].where((c) => !c.deleted).toList();
+        idsSub = planIds.listen((ids) {
+          final want = ids.toSet();
+          for (final gone
+              in subs.keys.where((k) => !want.contains(k)).toList()) {
+            subs.remove(gone)?.cancel();
+            parts.remove(gone);
+          }
+          for (final id in want.where((k) => !subs.containsKey(k))) {
+            subs[id] = ofPlan(churchId, id, limit: perPlan).listen((v) {
+              parts[id] = v;
               emit();
-            }, onError: controller.addError),
-          );
-        }
+            }, onError: controller.addError);
+          }
+          ready = true;
+          emit();
+        }, onError: controller.addError);
       },
       onCancel: () async {
-        for (final s in subs) {
+        await idsSub?.cancel();
+        for (final s in subs.values) {
           await s.cancel();
         }
       },
     );
     return controller.stream;
   }
+
+  /// 내가 쓴 글 (최근 날짜순).
+  Stream<List<ChurchContent>> mine(String churchId, {int limit = 300}) =>
+      _col(churchId)
+          .where('createdBy', isEqualTo: _auth.uid)
+          .limit(limit)
+          .snapshots()
+          .map((s) => _toList(s)..sort((a, b) => b.date.compareTo(a.date)));
 
   /// 글 한 건. 지워졌거나 없으면 null.
   Stream<ChurchContent?> one(String churchId, String id) =>
@@ -185,10 +187,13 @@ class ContentRepository {
     await batch.commit();
   }
 
-  /// [id]가 null이면 새로 만들고, 있으면 고친다.
+  /// [id]가 null이면 [planId] 모임의 [day]번째 날 글을 새로 만들고, 있으면 고친다 (모임 · 날은 바꾸지 않는다).
+  /// 새 글은 같은 묶음에서 내 진척(`progress/{uid}`)에 그날을 더한다.
   Future<void> save(
     String churchId, {
     String? id,
+    String planId = '',
+    int day = 0,
     required String title,
     required String body,
     required String meditation,
@@ -196,8 +201,6 @@ class ContentRepository {
     required DateTime date,
     String authorName = '',
     String authorPhotoUrl = '',
-    String? affiliationId,
-    bool isPrivate = false,
     bool authorHidden = false,
   }) {
     final t = title.trim();
@@ -239,29 +242,38 @@ class ContentRepository {
       'body': body.trim(),
       'meditation': meditation.trim(),
       'date': Timestamp.fromDate(date),
-      'affiliationId': affiliationId,
-      'visibility': isPrivate ? 'private' : 'public',
       'authorHidden': authorHidden,
     };
     if (id == null) {
-      return _col(churchId)
-          .add({
-            ...data,
-            'views': 0,
-            'likedBy': <String>[],
-            'createdBy': _auth.uid,
-            'authorName': authorName,
-            'authorPhotoUrl': authorPhotoUrl,
-            'createdAt': FieldValue.serverTimestamp(),
-          })
-          .then((ref) {
-            activity?.log(
-              ActivityType.devotionCreate,
-              churchId: churchId,
-              targetId: ref.id,
-              summary: t,
-            );
-          });
+      if (planId.isEmpty) throw const AppException('묵상 모임을 찾지 못했어요.');
+      final ref = _col(churchId).doc();
+      final batch = _paths.db.batch()
+        ..set(ref, {
+          ...data,
+          'planId': planId,
+          'day': day,
+          'visibility': 'public',
+          'views': 0,
+          'likedBy': <String>[],
+          'createdBy': _auth.uid,
+          'authorName': authorName,
+          'authorPhotoUrl': authorPhotoUrl,
+          'createdAt': FieldValue.serverTimestamp(),
+        })
+        ..set(_paths.planProgress(churchId, planId).doc(_auth.uid), {
+          'name': authorName,
+          'photoUrl': authorPhotoUrl,
+          'done': FieldValue.arrayUnion([day]),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      return batch.commit().then((_) {
+        activity?.log(
+          ActivityType.devotionCreate,
+          churchId: churchId,
+          targetId: ref.id,
+          summary: t,
+        );
+      });
     }
     return _col(churchId)
         .doc(id)
@@ -275,20 +287,35 @@ class ContentRepository {
         );
   }
 
-  /// 글을 지운 것으로 표시한다 (기록 보관).
-  Future<void> delete(String churchId, String id) => _col(churchId)
-      .doc(id)
-      .update({
+  /// 글을 지운 것으로 표시한다 (기록 보관). 내 글이고 그날 남은 내 글이 없으면 내 진척에서 그날을 뺀다.
+  Future<void> delete(String churchId, ChurchContent c) async {
+    final batch = _paths.db.batch()
+      ..update(_col(churchId).doc(c.id), {
         'deleted': true,
         'deletedAt': FieldValue.serverTimestamp(),
         'deletedBy': _auth.uid,
-      })
-      .logged(
-        activity,
-        ActivityType.devotionDelete,
-        churchId: churchId,
-        targetId: id,
-      );
+      });
+    if (c.authorId == _auth.uid && c.planId.isNotEmpty) {
+      final mine = await _col(churchId)
+          .where('createdBy', isEqualTo: _auth.uid)
+          .where('planId', isEqualTo: c.planId)
+          .get();
+      final othersSameDay = _toList(mine)
+          .any((o) => o.id != c.id && o.day == c.day);
+      if (!othersSameDay) {
+        batch.set(_paths.planProgress(churchId, c.planId).doc(_auth.uid), {
+          'done': FieldValue.arrayRemove([c.day]),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    }
+    await batch.commit().logged(
+      activity,
+      ActivityType.devotionDelete,
+      churchId: churchId,
+      targetId: c.id,
+    );
+  }
 
   /// Storage 파일의 내려받기 주소. 파일이 없거나 읽을 수 없으면 null.
   Future<String?> downloadUrl(String path) async {
@@ -303,11 +330,13 @@ class ContentRepository {
   static const thumbnailSize = 256;
   static const thumbnailQuality = 60;
 
-  /// 이미지를 가운데 기준 정사각형으로 잘라 [thumbnailSize]px, 낮은 화질 JPEG로 만들어 [folder]에 올린다.
+  /// 이미지를 가운데 기준 [aspectRatio](가로:세로, 기본 정사각형)로 잘라 긴 변 [size]px,
+  /// 낮은 화질 JPEG로 만들어 [folder]에 올린다. 편집 화면에서 이미 그 비로 잘랐으면 그대로 둔다.
   Future<String> uploadThumbnailTo(
     String folder, {
     required Uint8List bytes,
     int size = thumbnailSize,
+    double aspectRatio = 1,
   }) async {
     if (_imageExtension(bytes, '') == null) {
       throw const AppException(
@@ -316,20 +345,59 @@ class ContentRepository {
     }
     final image = img.decodeImage(bytes);
     if (image == null) throw const AppException('이미지를 읽지 못했어요.');
-    final side = image.width < image.height ? image.width : image.height;
-    final square = img.copyCrop(
-      image,
-      x: (image.width - side) ~/ 2,
-      y: (image.height - side) ~/ 2,
-      width: side,
-      height: side,
-    );
-    final small = side > size
-        ? img.copyResize(square, width: size, height: size)
-        : square;
+    // 이미지 안에 들어가는 가장 큰 [aspectRatio] 사각형.
+    var w = image.width, h = (image.width / aspectRatio).round();
+    if (h > image.height) {
+      h = image.height;
+      w = (image.height * aspectRatio).round().clamp(1, image.width);
+    }
+    final cut = (w - image.width).abs() <= 1 && (h - image.height).abs() <= 1
+        ? image
+        : img.copyCrop(
+            image,
+            x: (image.width - w) ~/ 2,
+            y: (image.height - h) ~/ 2,
+            width: w,
+            height: h,
+          );
+    final long = cut.width > cut.height ? cut.width : cut.height;
+    final small = long > size
+        ? (cut.width >= cut.height
+              ? img.copyResize(cut, width: size)
+              : img.copyResize(cut, height: size))
+        : cut;
     final data = Uint8List.fromList(
       img.encodeJpg(small, quality: thumbnailQuality),
     );
+    final name = '${DateTime.now().microsecondsSinceEpoch}.jpg';
+    final ref = _storage.ref('$folder/$name');
+    await ref.putData(data, SettableMetadata(contentType: 'image/jpeg'));
+    return ref.getDownloadURL();
+  }
+
+  /// 본문에 넣는 이미지(공지사항): 비율은 그대로 두고 긴 변이 [maxSide]px를 넘으면 줄여 JPEG로 [folder]에 올린다.
+  Future<String> uploadImageTo(
+    String folder, {
+    required Uint8List bytes,
+    int maxSide = 1600,
+    int quality = 82,
+  }) async {
+    if (_imageExtension(bytes, '') == null) {
+      throw const AppException(
+        'JPG, PNG, GIF, WEBP 이미지만 올릴 수 있어요. (아이폰 HEIC 사진은 JPG로 바꿔 주세요.)',
+      );
+    }
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) throw const AppException('이미지를 읽지 못했어요.');
+    // 휴대폰 사진의 회전 정보를 픽셀에 반영한다 (JPEG로 다시 쓰면 회전 정보가 빠진다).
+    final image = img.bakeOrientation(decoded);
+    final longest = image.width > image.height ? image.width : image.height;
+    final fitted = longest <= maxSide
+        ? image
+        : image.width >= image.height
+        ? img.copyResize(image, width: maxSide)
+        : img.copyResize(image, height: maxSide);
+    final data = Uint8List.fromList(img.encodeJpg(fitted, quality: quality));
     final name = '${DateTime.now().microsecondsSinceEpoch}.jpg';
     final ref = _storage.ref('$folder/$name');
     await ref.putData(data, SettableMetadata(contentType: 'image/jpeg'));

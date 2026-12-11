@@ -51,6 +51,15 @@ service firebase.storage {
       allow delete: if false;
     }
 
+    // 공지사항 본문 이미지: churches/{교회}/notices/{파일}. 교회 회원이 올리고 로그인한 회원이 본다.
+    // (공지 문서 쓰기는 Firestore 규칙이 일정 관리 권한으로 막는다. 올린 파일은 지우지 않는다.)
+    match /churches/{churchId}/notices/{fileName} {
+      allow read: if request.auth != null;
+      allow create: if (isActive(churchId) || isPlatformAdmin()) && isImage();
+      allow update: if isPlatformAdmin() && isImage();
+      allow delete: if false;
+    }
+
     // 교회 썸네일: churches/{교회}/thumbnail/{파일}. 로그인한 회원이 볼 수 있고 앱 운영자만 올리고 지운다.
     match /churches/{churchId}/thumbnail/{fileName} {
       allow read: if request.auth != null;

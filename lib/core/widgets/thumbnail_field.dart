@@ -4,13 +4,14 @@ import '../icons.dart';
 
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../layout/confirm_dialog.dart';
 import '../theme.dart';
 import '../../features/home/view/content_widgets.dart';
+import 'image_editor.dart';
 import 'thumbnail_avatar.dart';
+import '../image_ratio.dart';
 
 /// 썸네일 이미지 입력란. [controller]의 글자가 이미지 주소다 (비어 있으면 이미지가 없는 것).
 /// 이미지를 고르면 [upload]로 올리고, 돌려받은 주소를 [controller]에 넣는다.
@@ -61,14 +62,22 @@ class _ThumbnailFieldState extends State<ThumbnailField> {
         )) {
       return;
     }
-    final file = await FilePicker.pickFile(type: FileType.image);
+    if (!mounted) return;
+    // 고른 이미지는 편집 화면(자르기 · 회전 · 반전)을 거친다. 게시되는 모양에 맞춰 자른다.
+    final file = await pickAndEditImage(
+      context,
+      aspectRatio: widget.aspectRatio ?? ImageRatio.avatar,
+      circle: widget.aspectRatio == null,
+      // 썸네일 크기는 올리는 쪽이 정한다.
+      resizable: false,
+    );
     if (file == null) return;
     setState(() {
       _uploading = true;
       _error = null;
     });
     try {
-      final url = await widget.upload(file.name, await file.readAsBytes());
+      final url = await widget.upload(file.fileName, file.bytes);
       if (url == null) {
         _error = '이미지를 올리지 못했어요.';
       } else {

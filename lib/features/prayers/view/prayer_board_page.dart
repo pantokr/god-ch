@@ -22,6 +22,7 @@ import '../../../core/widgets/read_status_bar.dart';
 import '../../../core/widgets/sort_pad.dart';
 import '../../../core/widgets/stat_icons.dart';
 import '../../../core/theme.dart';
+import '../../../core/widgets/affiliation_bubble.dart';
 import '../../../data/models/affiliation.dart';
 import '../../../data/models/tab_access.dart';
 import '../../../data/models/member.dart';
@@ -30,7 +31,6 @@ import '../../../data/models/prayer_settings.dart';
 import '../../../data/models/reaction.dart';
 import '../../home/view/content_widgets.dart';
 import '../../home/view/feature_gate.dart';
-import '../../home/view_model/affiliation_choice.dart';
 import '../view_model/prayer_list_view_model.dart';
 import 'floating_prayers.dart';
 import 'postit_card.dart' show kPostItEnabled;
@@ -41,10 +41,9 @@ import 'prayer_write_fab.dart';
 /// - 심플: 카드 격자. 카드마다 제목과 내용 미리보기가 있고 아래에 조회수와 응원 수가 보인다.
 /// 어느 쪽이든 누르면 중보기도 상세가 열린다. 기도 요청 버튼은 오른쪽 아래에 떠 있다.
 class PrayerBoardPage extends StatelessWidget {
-  const PrayerBoardPage({super.key, required this.me, required this.choice});
+  const PrayerBoardPage({super.key, required this.me});
 
   final Member me;
-  final AffiliationChoice choice;
 
   /// 한꺼번에 떠다니는 카드 수.
   static const floating = 4;
@@ -55,17 +54,16 @@ class PrayerBoardPage extends StatelessWidget {
     return FeatureGate(
       feature: PageFeature.prayer,
       me: me,
-      choice: choice,
-      builder: (context, affiliation) => RefreshScope(
+      builder: (context) => RefreshScope(
         builder: (context, generation, refresh) =>
             ViewModelBuilder<PrayerListViewModel>(
-              // 소속이 바뀌거나 새로고침하면 중보기도를 새로 구독한다.
-              key: ValueKey(
-                'board/${me.churchId}/${affiliation?.id}/$generation',
-              ),
+              // 새로고침하면 중보기도를 새로 구독한다. 소속은 고르지 않고 내 소속의 글을 모두 본다 (교역자 이상은 모두).
+              key: ValueKey('board/${me.churchId}/$generation'),
               create: (context) => PrayerListViewModel(
-                AppScope.read(context).prayers
-                    .publicFeed(me.churchId, affiliationId: affiliation?.id),
+                AppScope.read(context).prayers.feedFor(
+                  me.churchId,
+                  affiliationIds: me.isStaff ? null : me.affiliationIds,
+                ),
               ),
               builder: (context, vm) => Stack(
                 fit: StackFit.expand,
@@ -85,7 +83,7 @@ class PrayerBoardPage extends StatelessWidget {
                   Positioned(
                     right: 16,
                     bottom: 16 + MediaQuery.paddingOf(context).bottom,
-                    child: PrayerWriteFab(me: me, affiliation: affiliation),
+                    child: PrayerWriteFab(me: me),
                   ),
                 ],
               ),
@@ -350,8 +348,8 @@ class _PrayerSimpleListState extends State<PrayerSimpleList> {
   }
 }
 
-/// 중보기도 카드 하나 (캐주얼): 내용은 싣지 않고, 글쓴이(사진 · 이름) · 날짜 · 소속과 응원 · 댓글 · 조회수만 보인다.
-/// 비공개 글은 자물쇠, 안 읽은 새 글은 오른쪽 위에 NEW 알약이 붙는다. 격자에서는 반 너비 카드로 쌓는다.
+/// 중보기도 카드 하나 (캐주얼): 내용은 싣지 않고, 글쓴이(사진 · 이름) · 날짜와 제목 · 응원 · 댓글 · 조회수만 보인다.
+/// 비공개 글은 자물쇠, 안 읽은 새 글은 이름 줄 오른쪽에 NEW 알약이 붙는다. 격자에서는 반 너비 카드로 쌓는다.
 class PrayerTile extends StatelessWidget {
   const PrayerTile({
     super.key,
@@ -406,10 +404,17 @@ class PrayerTile extends StatelessWidget {
         showFresh && kReadBarEnabled && p.authorId != me.id && fresh;
     final hidden = p.hidesAuthorFrom(me.id, staff: me.isStaff);
     final showAuthor = settings.showAuthor;
+    // 어느 소속에 올린 글인지 말풍선으로 보인다 (이름을 아직 모르면 없다).
+    final affName = p.affiliationId == null
+        ? null
+        : affiliationNames[p.affiliationId];
     return CasualCard(
       grid: grid,
       gutter: gutter,
       fresh: showBar,
+      tag: affName == null ? null : AffiliationBubble([affName]),
+      // 중보기도는 따뜻한 보조 포인트 색으로 테두리 · 번짐을 둔다.
+      accent: palette.accent,
       // 개인 설정: 중보기도 카드 색.
       fill: AppScope.read(context).preferences
           .tintOf('prayer')
@@ -438,7 +443,7 @@ class PrayerTile extends StatelessWidget {
                 radius: d / 2,
               ),
             ),
-      // 글쓴이 이름은 사진 영역에, 제목은 오른쪽에. 제목 없이 쓴 옛 글은 "중보기도"로 둔다.
+      // 글쓴이 이름은 사진 옆 위 줄에, 제목은 그 아래 카드 너비 그대로. 제목 없이 쓴 옛 글은 "중보기도"로 둔다.
       // 반 너비 카드와 폰 리스트는 좁아서 줄을 늘려 30자가 다 보이게 한다 (카드가 그만큼 길어진다).
       name: showAuthor ? p.authorLabel(me.id, staff: me.isStaff) : '',
       title: Text(
@@ -446,9 +451,10 @@ class PrayerTile extends StatelessWidget {
         maxLines: grid ? 5 : 3,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: grid ? 14 : 15,
+          fontSize: grid ? 15 : 17,
           fontWeight: FontWeight.w400,
-          height: 1.35,
+          height: 1.4,
+          color: palette.ink,
         ),
       ),
       // 말씀묵상 카드와 같은 표기(개인 설정의 일시 표기) · 같은 자리(아래 왼쪽).

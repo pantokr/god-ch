@@ -23,14 +23,15 @@ import 'package:god_ch/data/models/affiliation.dart';
 import 'package:god_ch/data/models/meeting.dart';
 import 'package:god_ch/data/models/member.dart';
 import 'package:god_ch/data/models/church_content.dart';
+import 'package:god_ch/data/models/devotion_plan.dart';
 import 'package:god_ch/core/widgets/shadow_switch.dart';
 import 'package:god_ch/features/meetings/view_model/my_meetings_view_model.dart';
 import 'package:god_ch/features/home/view/post_meta.dart';
 import 'package:god_ch/core/widgets/role_chips.dart';
 import 'package:god_ch/features/bible/view/verse_card.dart';
 import 'package:god_ch/features/shell/view/preferences_page.dart';
-import 'package:god_ch/features/home/view_model/affiliation_choice.dart';
 import 'package:god_ch/features/bible/view/bible_page.dart' show BiblePage;
+import 'package:god_ch/features/bible/view/devotion_plan_page.dart';
 import 'package:god_ch/data/models/devotion_settings.dart';
 import 'package:god_ch/data/models/position.dart';
 import 'package:god_ch/data/models/prayer.dart';
@@ -56,6 +57,7 @@ import 'package:god_ch/features/home/data/content_repository.dart';
 import 'package:god_ch/features/inquiry/data/inquiry_repository.dart';
 import 'package:god_ch/features/home/data/reflection_repository.dart';
 import 'package:god_ch/features/meetings/data/meeting_repository.dart';
+import 'package:god_ch/features/bible/data/devotion_plan_repository.dart';
 import 'package:god_ch/features/meetings/view/meeting_form.dart';
 import 'package:god_ch/features/members/data/member_repository.dart';
 import 'package:god_ch/features/notifications/data/notification_repository.dart';
@@ -91,11 +93,11 @@ class _Affs extends Fake implements AffiliationRepository {
 
 class _Contents extends Fake implements ContentRepository {
   @override
-  Stream<List<ChurchContent>> latest(
-    String churchId, {
-    int limit = 30,
-    bool includePrivate = false,
-    List<String>? affiliationIds,
+  Stream<List<ChurchContent>> ofPlans(
+    String churchId,
+    Stream<List<String>> planIds, {
+    int perPlan = 60,
+    int limit = 150,
   }) => Stream.value([
     ChurchContent(
       id: 'd1',
@@ -106,7 +108,7 @@ class _Contents extends Fake implements ContentRepository {
       meditation: '묵상 내용이 열 글자 이상입니다.',
       authorId: 'x',
       authorName: '작성자',
-      affiliationId: 'a1',
+      planId: 'p1',
       createdAt: DateTime.now(),
       extras: const [
         DevotionPassage(
@@ -115,6 +117,27 @@ class _Contents extends Fake implements ContentRepository {
           meditation: '두 번째 묵상입니다 충분히',
         ),
       ],
+    ),
+  ]);
+
+  @override
+  Stream<List<ChurchContent>> ofPlan(
+    String churchId,
+    String planId, {
+    int limit = 300,
+  }) => Stream.value([
+    ChurchContent(
+      id: 'd9',
+      kind: ContentKind.devotion,
+      title: '창1:1',
+      body: '1 태초에',
+      date: DateTime.now(),
+      meditation: '묵상 내용이 열 글자 이상입니다.',
+      authorId: 'x',
+      authorName: '작성자',
+      planId: 'p1',
+      day: 3,
+      createdAt: DateTime.now(),
     ),
   ]);
 
@@ -129,6 +152,36 @@ class _Reflections extends Fake implements ReflectionRepository {
 }
 
 class _Meetings extends Fake implements MeetingRepository {}
+
+class _DevotionPlans extends Fake implements DevotionPlanRepository {
+  @override
+  Stream<List<DevotionPlan>> all(String churchId) => Stream.value([_plan]);
+
+  @override
+  Stream<DevotionPlan?> one(String churchId, String id) => Stream.value(_plan);
+
+  @override
+  Stream<List<DevotionProgress>> progress(String churchId, String planId) =>
+      Stream.value([
+        DevotionProgress(uid: _me.id, name: '나', done: const {0, 1, 2}),
+      ]);
+}
+
+/// 시험용 묵상 모임: 아주 긴 제목 · 소속 둘.
+final _plan = DevotionPlan(
+  id: 'p1',
+  title: '스물네 글자 제목의 아주 긴 말씀묵상 모임 이름',
+  startDate: DateTime.now().subtract(const Duration(days: 3)),
+  readings: DevotionPlan.buildReadings(
+    startBook: 0,
+    startChapter: 1,
+    endBook: 1,
+    endChapter: 40,
+    perDay: 3,
+  ),
+  affiliationIds: const ['a1', 'a2'],
+  participantIds: const ['u1'],
+);
 
 class _People extends Fake implements PeopleRepository {
   @override
@@ -275,6 +328,7 @@ Widget _scoped(Widget child, double scale, [PreferencesController? prefs]) =>
       contents: _Contents(),
       reflections: _Reflections(),
       meetings: _Meetings(),
+      devotionPlans: _DevotionPlans(),
       positions: _Positions(),
       members: _Members(),
       people: _People(),
@@ -688,12 +742,17 @@ void main() {
                   visibility: 'private',
                   authorId: 'x',
                   authorName: '작성자',
-                  affiliationId: 'a1',
+                  planId: 'p1',
+                  day: 2,
                   createdAt: DateTime.now(),
                 ),
                 me: _me,
                 settings: DevotionSettings.standard,
-                affiliationNames: const {'a1': '청년회'},
+                plan: _plan,
+                affiliationNames: const {
+                  'a1': '청년회',
+                  'a2': '아주 긴 이름의 소속 모임 이름이 카드에 들어갑니다',
+                },
                 gutter: grid ? 0 : null,
                 grid: grid,
               ),
@@ -713,13 +772,25 @@ void main() {
         });
       }
 
-      testWidgets('말씀묵상 화면이 오류 없이 열린다', (tester) async {
+      testWidgets('묵상 모임 상세(진척 · 읽기표 · 참여자)가 넘치지 않는다', (tester) async {
         await _pump(
           tester,
           SizedBox(
-            height: 2000,
-            child: BiblePage(me: _me, choice: AffiliationChoice()),
+            height: 2400,
+            child: DevotionPlanPage(me: _me, id: 'p1'),
           ),
+          width,
+          scale,
+        );
+        await tester.pump(const Duration(milliseconds: 800));
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('4일차'), findsWidgets);
+      });
+
+      testWidgets('말씀묵상 화면이 오류 없이 열린다', (tester) async {
+        await _pump(
+          tester,
+          SizedBox(height: 2000, child: BiblePage(me: _me)),
           width,
           scale,
         );
@@ -737,10 +808,7 @@ void main() {
         );
         await _pump(
           tester,
-          SizedBox(
-            height: 2000,
-            child: BiblePage(me: _me, choice: AffiliationChoice()),
-          ),
+          SizedBox(height: 2000, child: BiblePage(me: _me)),
           width,
           scale,
           prefs,

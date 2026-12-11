@@ -21,6 +21,7 @@ import 'package:god_ch/features/home/data/content_repository.dart';
 import 'package:god_ch/features/inquiry/data/inquiry_repository.dart';
 import 'package:god_ch/features/home/data/reflection_repository.dart';
 import 'package:god_ch/features/meetings/data/meeting_repository.dart';
+import 'package:god_ch/features/bible/data/devotion_plan_repository.dart';
 import 'package:god_ch/features/members/data/member_repository.dart';
 import 'package:god_ch/features/notifications/data/notification_repository.dart';
 import 'package:god_ch/features/people/data/people_repository.dart';
@@ -46,6 +47,8 @@ class _Contents extends Fake implements ContentRepository {}
 class _Reflections extends Fake implements ReflectionRepository {}
 
 class _Meetings extends Fake implements MeetingRepository {}
+
+class _DevotionPlans extends Fake implements DevotionPlanRepository {}
 
 class _People extends Fake implements PeopleRepository {}
 
@@ -99,6 +102,7 @@ void main() {
         contents: _Contents(),
         reflections: _Reflections(),
         meetings: _Meetings(),
+        devotionPlans: _DevotionPlans(),
         positions: _Positions(),
         members: _Members(),
         people: _People(),

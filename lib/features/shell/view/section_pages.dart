@@ -12,9 +12,11 @@ import '../../bible/view/bible_page.dart';
 import '../../bible/view/devotion_settings_page.dart';
 import '../../admin/view/membership_log_page.dart';
 import '../../meetings/view/meeting_settings_page.dart';
+import '../../home/view/home_page.dart';
 import '../../home/view/my_activity_page.dart';
 import '../../home/view/my_meetings_page.dart';
 import '../../meetings/view/meetings_page.dart';
+import '../../meetings/view/notice_manage_page.dart';
 import '../../people/view/affiliation_people_page.dart';
 import '../../people/view/calendar_page.dart';
 import '../../prayers/view/prayer_board_page.dart';
@@ -24,14 +26,22 @@ import 'preferences_page.dart';
 
 /// 교회 틀 안에 들어가는 메뉴별 페이지들. 필요한 정보는 [ChurchScope]에서 꺼낸다.
 
+/// 홈: 공지 · 인기 모임 · 최신 중보기도 · 최신 말씀묵상.
+class HomeSectionPage extends StatelessWidget {
+  const HomeSectionPage({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      HomePage(me: ChurchScope.of(context).me);
+}
+
 /// 기도제목.
 class PrayerSectionPage extends StatelessWidget {
   const PrayerSectionPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final scope = ChurchScope.of(context);
-    return PrayerBoardPage(me: scope.me, choice: scope.affiliationChoice);
+    return PrayerBoardPage(me: ChurchScope.of(context).me);
   }
 }
 
@@ -50,8 +60,7 @@ class BibleSectionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scope = ChurchScope.of(context);
-    return BiblePage(me: scope.me, choice: scope.affiliationChoice);
+    return BiblePage(me: ChurchScope.of(context).me);
   }
 }
 
@@ -135,6 +144,15 @@ class MeetingSettingsSectionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       MeetingSettingsPage(me: ChurchScope.of(context).me);
+}
+
+/// 공지사항 관리 (일정 관리 권한이 전체인 사람).
+class NoticeManageSectionPage extends StatelessWidget {
+  const NoticeManageSectionPage({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      NoticeManagePage(me: ChurchScope.of(context).me);
 }
 
 /// 말씀묵상 설정 (교회 운영자).

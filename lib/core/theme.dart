@@ -129,6 +129,18 @@ class AppDepth {
     );
   }
 
+  /// [brand]를 아주 옅게 깐 밝은 그라데이션: 꼬리표 · 말풍선의 바탕 (스플래시처럼 밝은 면에 색이 은은히 비친다).
+  static LinearGradient brandSoft(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final a = dark ? 0.24 : 0.13;
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [for (final c in brand(context).colors) c.withValues(alpha: a)],
+      stops: const [0, 0.5, 1],
+    );
+  }
+
   /// 네온 빛 번짐 그림자 (그라데이션 면 아래에 깐다).
   static List<BoxShadow> glow(BuildContext context, {double strength = 1}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -600,12 +612,55 @@ ThemeData buildTheme(Brightness brightness) {
     // ---- 기본(머티리얼) 모양이 그대로 나오는 곳이 없도록, 나머지 구성요소도 모두 앱의 색 · 모서리로 정한다 ----
     canvasColor: p.surface,
     iconTheme: IconThemeData(color: p.ink),
+    // 아이콘 버튼: 옅은 면 + 얇은 테두리로 누를 수 있는 곳임을 드러내고, 올리면 브랜드색 · 누르면 더 진하게 반응한다.
+    // 아이콘은 정사각 버튼의 정가운데에 둔다.
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(
-        foregroundColor: p.ink,
-        shape: shape,
-        hoverColor: p.brand.withValues(alpha: 0.08),
-        highlightColor: Colors.transparent,
+      style: ButtonStyle(
+        shape: WidgetStatePropertyAll(shape),
+        alignment: Alignment.center,
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        minimumSize: const WidgetStatePropertyAll(Size.square(40)),
+        iconSize: const WidgetStatePropertyAll(20),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return p.ink.withValues(alpha: 0.3);
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.pressed) ||
+              states.contains(WidgetState.focused)) {
+            return p.brand;
+          }
+          return p.ink;
+        }),
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return Colors.transparent;
+          return p.ink.withValues(alpha: 0.045);
+        }),
+        side: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return BorderSide(color: p.border.withValues(alpha: 0.4));
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)) {
+            return BorderSide(color: p.brand.withValues(alpha: 0.45));
+          }
+          return BorderSide(color: p.border);
+        }),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return p.brand.withValues(alpha: 0.18);
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)) {
+            return p.brand.withValues(alpha: 0.1);
+          }
+          return null;
+        }),
+        mouseCursor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? SystemMouseCursors.basic
+              : SystemMouseCursors.click,
+        ),
       ),
     ),
     tooltipTheme: TooltipThemeData(

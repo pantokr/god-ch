@@ -17,6 +17,8 @@ import 'dart:typed_data';
 import '../../auth/data/auth_repository.dart';
 import '../../home/data/content_repository.dart';
 import '../../notifications/data/activity_notice.dart';
+import 'notice_repository.dart';
+import '../../../core/image_ratio.dart';
 
 /// 교회 모임을 읽고 쓴다 (`churches/{id}/meetings`). 교인이 모임을 만들면 모임장이 되고,
 /// 다른 교인은 참여를 신청한다. 권한과 정원은 `firestore.rules`가 강제한다.
@@ -34,6 +36,13 @@ class MeetingRepository {
   /// 활동 기록 (없으면 남기지 않는다).
   final ActivityLogRepository? activity;
   final ContentRepository _contents;
+
+  /// 모임 일정 화면의 공지사항.
+  late final NoticeRepository notices = NoticeRepository(
+    _paths,
+    _auth,
+    _contents,
+  );
 
   /// 앱 운영자가 Storage `examples/example_image1.jpg` ~ `example_image7.jpg`에 올려 둔 임시 이미지 수.
   static const exampleCount = 7;
@@ -53,12 +62,17 @@ class MeetingRepository {
     );
   }
 
-  /// 모임 썸네일을 올리고 주소를 돌려준다 (`churches/{id}/meetings`).
+  /// 올리는 모임 썸네일의 가로:세로 비. 화면의 `meetingThumbRatio`와 같아야 한다
+  /// (`test/image_edit_test.dart`가 확인).
+  static const imageRatio = ImageRatio.cover;
+
+  /// 모임 썸네일을 그 비([imageRatio])로 올리고 주소를 돌려준다 (`churches/{id}/meetings`).
   Future<String> uploadImage(String churchId, Uint8List bytes) =>
       _contents.uploadThumbnailTo(
         'churches/$churchId/meetings',
         bytes: bytes,
         size: 512,
+        aspectRatio: imageRatio,
       );
 
   CollectionReference<Map<String, dynamic>> _col(String churchId) =>

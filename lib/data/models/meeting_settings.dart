@@ -12,6 +12,7 @@ class MeetingSettings {
     this.commentsPublic = true,
     this.showLikeCount = true,
     this.showViews = true,
+    this.showNotices = true,
   });
 
   static const standard = MeetingSettings();
@@ -31,18 +32,23 @@ class MeetingSettings {
   /// 조회수를 보여 주는가. 끄면 숫자만 감추고 기록은 계속 쌓는다.
   final bool showViews;
 
+  /// 모임 일정 화면의 검색 필드 아래에 공지사항을 보여 주는가. 끄면 공지는 남아 있고 화면에만 안 보인다.
+  final bool showNotices;
+
   MeetingSettings copyWith({
     bool? allowLikes,
     bool? allowComments,
     bool? commentsPublic,
     bool? showLikeCount,
     bool? showViews,
+    bool? showNotices,
   }) => MeetingSettings(
     allowLikes: allowLikes ?? this.allowLikes,
     allowComments: allowComments ?? this.allowComments,
     commentsPublic: commentsPublic ?? this.commentsPublic,
     showLikeCount: showLikeCount ?? this.showLikeCount,
     showViews: showViews ?? this.showViews,
+    showNotices: showNotices ?? this.showNotices,
   );
 
   factory MeetingSettings.fromDoc(DocumentSnapshot<Json> doc) {
@@ -55,6 +61,7 @@ class MeetingSettings {
       commentsPublic: flag('commentsPublic'),
       showLikeCount: flag('showLikeCount'),
       showViews: flag('showViews'),
+      showNotices: flag('showNotices'),
     );
   }
 
@@ -64,6 +71,7 @@ class MeetingSettings {
     'commentsPublic': commentsPublic,
     'showLikeCount': showLikeCount,
     'showViews': showViews,
+    'showNotices': showNotices,
   };
 
   @override
@@ -73,7 +81,8 @@ class MeetingSettings {
       allowComments == other.allowComments &&
       commentsPublic == other.commentsPublic &&
       showLikeCount == other.showLikeCount &&
-      showViews == other.showViews;
+      showViews == other.showViews &&
+      showNotices == other.showNotices;
 
   @override
   int get hashCode => Object.hash(
@@ -82,5 +91,6 @@ class MeetingSettings {
     commentsPublic,
     showLikeCount,
     showViews,
+    showNotices,
   );
 }

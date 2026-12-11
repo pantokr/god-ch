@@ -13,7 +13,6 @@ import '../../../core/widgets/labeled_field.dart';
 import '../../../app/app_scope.dart';
 import '../../../core/layout/app_dialog.dart';
 import '../../../data/models/devotion_settings.dart';
-import '../../../data/models/affiliation.dart';
 import '../../../data/models/church_content.dart';
 import 'bible_picker_dialog.dart';
 
@@ -25,8 +24,6 @@ class DevotionFormResult {
     this.meditation,
     this.date, {
     this.extras = const [],
-    this.affiliationId,
-    this.isPrivate = false,
     this.authorHidden = false,
   });
 
@@ -36,24 +33,18 @@ class DevotionFormResult {
   final List<DevotionPassage> extras;
   final DateTime date;
 
-  /// 분류한 소속. 글마다 하나가 꼭 있다.
-  final String? affiliationId;
-
-  /// 비공개 (말씀묵상 비공개 조회 권한이 있는 사람만 볼 수 있다).
-  final bool isPrivate;
-
   /// 작성자 비공개: 본인과 교역자 이상만 글쓴이를 본다 (교회가 허용했을 때만).
   final bool authorHidden;
 }
 
 /// 말씀묵상 작성 · 수정 화면. 중보기도 쓰기와 같은 모양의 페이지(뒤로가기 + 카드 안의 폼)다. 취소하면 null.
+/// [heading]은 맨 위의 모임 · 그날 읽기 표시, [initialVerse]는 첫 구절 고르기를 여는 자리다.
 Future<DevotionFormResult?> showDevotionForm(
   BuildContext context, {
   required String churchId,
-
-  /// 소속 선택에 올릴 수 있는 소속인가 (교회 관리자는 모두, 그 밖에는 자기 소속만).
-  required bool Function(Affiliation) visible,
   ChurchContent? initial,
+  String heading = '',
+  String initialVerse = '',
   // 중보기도 쓰기와 같이 상단 탭이 없는 전체 화면으로 연다 (가장 바깥 Navigator).
 }) => Navigator.of(context, rootNavigator: true).push<DevotionFormResult>(
   MaterialPageRoute(
@@ -63,18 +54,29 @@ Future<DevotionFormResult?> showDevotionForm(
         barTitle: initial == null ? '말씀묵상 작성' : '말씀묵상 수정',
         fallbackLocation: '',
         onBack: () => Navigator.of(context).maybePop(),
-        child: _Form(churchId: churchId, visible: visible, initial: initial),
+        child: _Form(
+          churchId: churchId,
+          initial: initial,
+          heading: heading,
+          initialVerse: initialVerse,
+        ),
       ),
     ),
   ),
 );
 
 class _Form extends StatefulWidget {
-  const _Form({required this.churchId, required this.visible, this.initial});
+  const _Form({
+    required this.churchId,
+    this.initial,
+    this.heading = '',
+    this.initialVerse = '',
+  });
 
   final String churchId;
-  final bool Function(Affiliation) visible;
   final ChurchContent? initial;
+  final String heading;
+  final String initialVerse;
 
   @override
   State<_Form> createState() => _FormState();
@@ -116,8 +118,6 @@ class _FormState extends State<_Form> {
     if (widget.initial == null) _Passage(),
   ];
   late final DateTime _date = widget.initial?.date ?? DateTime.now();
-  late String? _affiliationId = widget.initial?.affiliationId;
-  late bool _private = widget.initial?.isPrivate ?? false;
   late bool _authorHidden = widget.initial?.authorHidden ?? false;
 
   @override
@@ -133,7 +133,9 @@ class _FormState extends State<_Form> {
     final pick = await showAppDialog<BiblePick>(
       context,
       // 이미 불러온 구절이 있으면(수정) 불러오기를 누르자마자 그 구절이 골라져 있다.
-      child: BiblePickerDialog(initialTitle: p.verse),
+      child: BiblePickerDialog(
+        initialTitle: p.verse.isEmpty ? widget.initialVerse : p.verse,
+      ),
     );
     if (pick == null) return;
     setState(() {
@@ -274,6 +276,21 @@ class _FormState extends State<_Form> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.heading.isNotEmpty) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const Icon(AppIcons.bookOpen, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(widget.heading)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         for (var i = 0; i < _passages.length; i++) ...[
           if (i > 0) const SizedBox(height: 12),
           _passageCard(i),
@@ -290,62 +307,13 @@ class _FormState extends State<_Form> {
           ),
         ),
         const SizedBox(height: 12),
-        // 소속 · 공개 범위 · 저장은 본문 카드와 분리한 카드에 둔다.
+        // 작성자 공개 · 저장은 본문 카드와 분리한 카드에 둔다.
         Card(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                StreamBuilder<List<Affiliation>>(
-                  stream: AppScope.read(context).affiliations
-                      .affiliations(widget.churchId),
-                  builder: (context, snap) {
-                    final list = [
-                      for (final a in snap.data ?? const <Affiliation>[])
-                        if (widget.visible(a)) a,
-                    ];
-                    if (list.isEmpty) return const SizedBox.shrink();
-                    // 교회 전체는 고를 수 없다: 고른 소속이 없으면 첫 소속이 골라진다.
-                    final chosen = list.any((a) => a.id == _affiliationId);
-                    if (!chosen) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) {
-                          setState(() => _affiliationId = list.first.id);
-                        }
-                      });
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 20),
-                      child: LabeledField(
-                        label: '공개 범위',
-                        child: DropdownButtonFormField<String?>(
-                          initialValue: chosen ? _affiliationId : list.first.id,
-                          decoration: const InputDecoration(),
-                          items: [
-                            for (final a in list)
-                              DropdownMenuItem(
-                                value: a.id,
-                                child: Text(a.name),
-                              ),
-                          ],
-                          onChanged: (v) => setState(() => _affiliationId = v),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                // 글 공개 여부: 비공개는 말씀묵상 비공개 조회 권한이 있는 사람(교역자)만 볼 수 있다.
-                ChoiceRow<bool>(
-                  label: '글 공개 여부',
-                  roomy: true,
-                  options: const [
-                    ChoiceOption(false, '공개'),
-                    ChoiceOption(true, '교역자 전용'),
-                  ],
-                  value: _private,
-                  onChanged: (v) => setState(() => _private = v),
-                ),
                 // 작성자 공개 여부: 교회가 허용했을 때만 고른다. 비공개 글은 본인과 교역자 이상만 글쓴이를 본다.
                 StreamBuilder<DevotionSettings>(
                   stream: AppScope.read(context).contents
@@ -357,7 +325,7 @@ class _FormState extends State<_Form> {
                       return const SizedBox.shrink();
                     }
                     return Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                      padding: EdgeInsets.zero,
                       child: ChoiceRow<bool>(
                         label: '작성자 공개 여부',
                         roomy: true,
@@ -382,9 +350,8 @@ class _FormState extends State<_Form> {
                     const SizedBox(width: 8),
                     FilledButton(
                       onPressed:
-                          // 글마다 소속이 하나 있어야 하고, 모든 묵상이 채워져 있어야 한다.
-                          _affiliationId == null ||
-                              _passages.any((p) => !p.complete)
+                          // 모든 묵상이 채워져 있어야 한다.
+                          _passages.any((p) => !p.complete)
                           ? null
                           : () {
                               final first = _passages.first;
@@ -399,8 +366,6 @@ class _FormState extends State<_Form> {
                                     for (final p in _passages.skip(1))
                                       p.toPassage(),
                                   ],
-                                  affiliationId: _affiliationId,
-                                  isPrivate: _private,
                                   authorHidden: _authorHidden,
                                 ),
                               );

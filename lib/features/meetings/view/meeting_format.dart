@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../app/app_scope.dart';
 import '../../../data/models/meeting.dart';
 import '../../home/view/content_widgets.dart';
+import '../../../core/image_ratio.dart';
 
 /// 모임 썸네일의 가로:세로 비. 목록 카드에 실제로 게시되는 비율이고, 모임 만들기의 미리보기도 같은 비율이다.
-const meetingThumbRatio = 1.3;
+const meetingThumbRatio = ImageRatio.cover;
 
 /// 모임 썸네일: 올린 이미지, 없으면 Storage의 임시 이미지, 그것도 없으면 빈 면.
 class MeetingThumb extends StatelessWidget {
@@ -61,11 +62,29 @@ String? meetingDDay(DateTime d, {DateTime? now}) {
   return days == 0 ? 'D-day' : 'D-$days';
 }
 
-/// 카드에 쓰는 짧은 줄: "11/06 서대문". D-N은 남은 자리 배지 옆에 따로 보인다.
-String meetingDayTime(DateTime d) {
+/// 카드의 시각: "19:30".
+String meetingTime(DateTime d) {
   String two(int n) => n.toString().padLeft(2, '0');
-  return '${meetingDay(d)} ${two(d.hour)}:${two(d.minute)}';
+  return '${two(d.hour)}:${two(d.minute)}';
 }
+
+/// 격자 카드의 일시: "12/14(토) 06:30".
+String meetingCardWhen(DateTime d) =>
+    '${meetingDay(d)}(${'월화수목금토일'[d.weekday - 1]}) ${meetingTime(d)}';
+
+/// 모임까지 7일 이내(오늘 포함)인가. D-day 글자를 붉게 보이는 기준이다. 지난 모임은 false.
+bool meetingDDayNear(DateTime d, {DateTime? now}) {
+  final today = now ?? DateTime.now();
+  final days = DateTime(
+    d.year,
+    d.month,
+    d.day,
+  ).difference(DateTime(today.year, today.month, today.day)).inDays;
+  return days >= 0 && days <= 7;
+}
+
+/// 카드에 쓰는 짧은 줄: "11/06 19:30". D-N은 남은 자리 배지 옆에 따로 보인다.
+String meetingDayTime(DateTime d) => '${meetingDay(d)} ${meetingTime(d)}';
 
 String meetingLine(DateTime d, String place) {
   final day = meetingDay(d);

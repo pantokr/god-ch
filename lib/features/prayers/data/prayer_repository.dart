@@ -1,6 +1,7 @@
 import '../../../data/models/activity_log.dart';
 import '../../activity/data/activity_log_repository.dart';
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -87,6 +88,57 @@ class PrayerRepository {
       .limit(limit)
       .snapshots()
       .map(_toPrayers);
+
+  /// 중보기도 목록 (최신 글부터). [affiliationIds]가 null이면(교역자 이상) 모든 공개 글,
+  /// 있으면 그 소속들의 글을 소속마다 따로 물어 합친다 (교인은 자기 소속의 글만 읽을 수 있다). 비어 있으면 빈 목록.
+  Stream<List<Prayer>> feedFor(
+    String churchId, {
+    List<String>? affiliationIds,
+    int limit = pageSize,
+  }) {
+    if (affiliationIds == null) {
+      return _paths
+          .prayers(churchId)
+          .where('visibility', isEqualTo: PrayerVisibility.public.name)
+          .where('deleted', isEqualTo: false)
+          .limit(limit)
+          .snapshots()
+          .map(_toPrayers);
+    }
+    if (affiliationIds.isEmpty) return Stream.value(const <Prayer>[]);
+    if (affiliationIds.length == 1) {
+      return publicFeed(
+        churchId,
+        affiliationId: affiliationIds.first,
+        limit: limit,
+      );
+    }
+    late final StreamController<List<Prayer>> controller;
+    final subs = <StreamSubscription<List<Prayer>>>[];
+    final parts = <String, List<Prayer>>{};
+    controller = StreamController<List<Prayer>>(
+      onListen: () {
+        for (final id in affiliationIds) {
+          subs.add(
+            publicFeed(churchId, affiliationId: id, limit: limit).listen((v) {
+              parts[id] = v;
+              if (parts.length < affiliationIds.length) return;
+              // 글 ID는 시간 역순이라 이름순이 곧 최신순이다.
+              final all = [for (final l in parts.values) ...l]
+                ..sort((a, b) => a.id.compareTo(b.id));
+              controller.add(all.take(limit).toList());
+            }, onError: controller.addError),
+          );
+        }
+      },
+      onCancel: () async {
+        for (final s in subs) {
+          await s.cancel();
+        }
+      },
+    );
+    return controller.stream;
+  }
 
   Stream<List<Prayer>> myPrayers(String churchId, {int limit = pageSize}) =>
       _paths

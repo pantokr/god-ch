@@ -30,6 +30,7 @@ import 'meeting_format.dart';
 import '../../../core/format.dart';
 import '../../home/view/post_meta.dart';
 import 'meetings_page.dart' show seatStatus;
+import '../../../core/image_ratio.dart';
 
 /// 주소 `/churches/:cid/meeting/:id`: 모임 상세. 정보 · 소개 · 참여 · 반응이 분리된 카드로 보인다.
 /// 모임장과 교역자는 고치고 지울 수 있고, 다른 교인은 참여를 신청하거나 취소한다.
@@ -226,7 +227,10 @@ class _InfoCard extends StatelessWidget {
             // 사진이 없어도 목록처럼 기본 이미지 칸을 보여준다.
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.control),
-              child: AspectRatio(aspectRatio: 1.3, child: MeetingThumb(m)),
+              child: AspectRatio(
+                aspectRatio: ImageRatio.cover,
+                child: MeetingThumb(m),
+              ),
             ),
             const SizedBox(height: 16),
             Text(

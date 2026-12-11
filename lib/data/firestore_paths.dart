@@ -40,6 +40,14 @@ class FirestorePaths {
   CollectionReference<Json> devotions(String churchId) =>
       church(churchId).collection('devotions');
 
+  /// 말씀묵상 모임 (읽기표 · 참여자). 아래에 참여자별 진척 `progress/{uid}`가 있다.
+  CollectionReference<Json> devotionPlans(String churchId) =>
+      church(churchId).collection('devotionPlans');
+
+  /// 묵상 모임 참여자별 진척 (문서 ID가 uid).
+  CollectionReference<Json> planProgress(String churchId, String planId) =>
+      devotionPlans(churchId).doc(planId).collection('progress');
+
   /// 모임. 모임장 · 정원 · 참여자 · 좋아요 · 조회수를 한 문서에 둔다.
   CollectionReference<Json> meetings(String churchId) =>
       church(churchId).collection('meetings');

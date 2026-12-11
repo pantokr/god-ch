@@ -92,7 +92,7 @@ class ChoiceRadios<T> extends StatelessWidget {
   final T value;
   final ValueChanged<T>? onChanged;
 
-  /// 글자가 긴 선택지용: 칸이 넓고(선택지 수로만 나눈다) 글자가 두 줄까지 보인다.
+  /// 글자가 긴 선택지용: 칸이 넓고(선택지 수로만 나눈다) 글자를 절대 "…"로 자르지 않는다 (모자라면 줄을 바꾼다).
   final bool roomy;
 
   @override
@@ -162,8 +162,8 @@ class ChoiceRadios<T> extends StatelessWidget {
                       Flexible(
                         child: Text(
                           o.label,
-                          maxLines: roomy ? 2 : 1,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: roomy ? null : 1,
+                          overflow: roomy ? null : TextOverflow.ellipsis,
                           style: TextStyle(
                             color: onChanged == null || !o.enabled
                                 ? palette.muted.withValues(alpha: 0.6)

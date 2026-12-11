@@ -1,15 +1,18 @@
 /// 교회 안의 메뉴. 주소의 마지막 부분이 [path]다. 왼쪽 메뉴(서랍)에서 고른다.
 enum ChurchSection {
+  /// 홈: 공지 · 인기 모임 · 최신 중보기도 · 최신 말씀묵상. 교회의 첫 화면이다.
+  home('home'),
+
   /// 기도제목: 공개 기도제목이 포스트잇 카드로 떠다닌다.
   prayer('prayer'),
 
-  /// 모임(일정): 노션에 정리한 교회 모임 목록. 교회의 첫 화면이다.
+  /// 모임(일정): 교회 모임 목록.
   meetings('meetings'),
 
   /// 성경: 말씀묵상 글과 내 묵상.
   bible('bible'),
 
-  /// 내 활동: 내가 쓴 기도제목과 묵상.
+  /// 내 활동: 내가 쓴 기도제목과 묵상 (서랍 메뉴, 모든 교인).
   mine('mine'),
 
   /// 중보기도 설정 (교회 운영자만): 중보기도 운영 방식.
@@ -20,6 +23,9 @@ enum ChurchSection {
 
   /// 모임 일정 설정 (교회 운영자만): 좋아요 · 댓글 · 조회수 운영 방식.
   meetingSettings('meeting-settings'),
+
+  /// 공지사항 관리 (일정 관리 권한이 전체인 사람): 모임 일정 화면의 검색 필드 아래에 보이는 공지를 쓰고 고치고 지운다.
+  notices('notices'),
 
   /// 직급 관리 (교회 운영자만): 직급 만들기 · 수정 · 삭제 · 권한 부여와 교인에게 직급 주기.
   positions('positions'),
@@ -128,17 +134,30 @@ class Routes {
   static String affiliation(String churchId, String affId) =>
       '${section(churchId, ChurchSection.affiliations)}/$affId';
 
-  /// 교회의 첫 화면 (일정).
-  static String home(String churchId) =>
-      section(churchId, ChurchSection.meetings);
+  /// 교회의 첫 화면 (홈).
+  static String home(String churchId) => section(churchId, ChurchSection.home);
 
   /// 말씀 상세 (교회 틀 밖의 전체 화면).
   static String devotion(String churchId, String id) =>
       '/churches/$churchId/devotion/$id';
 
+  /// 묵상 모임 상세: 읽기표 · 진척 · 그 모임의 묵상 (교회 틀 밖의 전체 화면).
+  static String devotionPlan(String churchId, String id) =>
+      '/churches/$churchId/devotion-plan/$id';
+
   /// 모임 상세 (교회 틀 밖의 전체 화면).
   static String meeting(String churchId, String id) =>
       '/churches/$churchId/meeting/$id';
+
+  /// 공지사항 보기 (교회 틀 밖의 전체 화면).
+  static String notice(String churchId, String id) =>
+      '/churches/$churchId/notice/$id';
+
+  /// 새 공지 쓰기.
+  static String newNotice(String churchId) => '/churches/$churchId/notice/new';
+
+  static String editNotice(String churchId, String id) =>
+      '/churches/$churchId/notice/$id/edit';
 
   static String meetingParticipants(String churchId, String id) =>
       '/churches/$churchId/meeting/$id/participants';

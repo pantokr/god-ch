@@ -24,8 +24,8 @@ import '../../../core/theme.dart';
 import '../../home/view/post_meta.dart';
 import '../../../core/widgets/thumbnail_avatar.dart';
 import '../../../data/models/permission.dart';
-import '../../../data/models/affiliation.dart';
 import '../../../data/models/church_content.dart';
+import '../../../data/models/devotion_plan.dart';
 import '../../../data/models/devotion_settings.dart';
 import '../../../data/models/member.dart';
 import '../view_model/devotion_detail_view_model.dart';
@@ -55,6 +55,7 @@ class DevotionDetailPage extends StatelessWidget {
             AppScope.read(context).contents,
             me.churchId,
             id,
+            plans: AppScope.read(context).devotionPlans,
           );
         },
         builder: (context, vm) => StreamBuilder<ChurchContent?>(
@@ -82,10 +83,8 @@ class DevotionDetailPage extends StatelessWidget {
               title: c.title,
               fallbackLocation: back,
               actions: [
-                // 수정도 삭제와 같은 기준이다: 본인 글은 글을 쓸 수 있으면, 타인 글은 글 관리 범위가 전체여야 한다.
-                if (c.authorId == me.id
-                    ? me.can(Permission.devotionPost)
-                    : me.canAll(Permission.devotionPost))
+                // 수정도 삭제와 같은 기준이다: 본인 글은 본인이, 타인 글은 글 관리 범위가 전체여야 한다.
+                if (c.authorId == me.id || me.canAll(Permission.devotionPost))
                   TextButton.icon(
                     icon: const Icon(AppIcons.pencilSimple, size: 18),
                     label: const Text('수정'),
@@ -93,9 +92,7 @@ class DevotionDetailPage extends StatelessWidget {
                   ),
                 // 삭제: 본인 글은 글을 쓸 수 있으면 누구나, 타인 글은 타인 글 삭제 권한이 있어야 한다.
                 // 타인 글은 글 관리 범위가 전체여야 한다 (본인만이면 본인 글만).
-                if (c.authorId == me.id
-                    ? me.can(Permission.devotionPost)
-                    : me.canAll(Permission.devotionPost))
+                if (c.authorId == me.id || me.canAll(Permission.devotionPost))
                   TextButton.icon(
                     style: TrashIcon.textStyle(context),
                     icon: const TrashIcon(),
@@ -109,6 +106,7 @@ class DevotionDetailPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _PlanLink(vm: vm, content: c, me: me),
                       _Passages(content: c),
                       const SizedBox(height: 12),
                       // 작성 정보는 본문과 묵상 다음에 둔다. 좋아요 · 조회수도 같은 카드 안에 있다.
@@ -149,7 +147,6 @@ class DevotionDetailPage extends StatelessWidget {
     final result = await showDevotionForm(
       context,
       churchId: me.churchId,
-      visible: me.sees,
       initial: c,
     );
     if (result == null || !context.mounted) return;
@@ -160,8 +157,6 @@ class DevotionDetailPage extends StatelessWidget {
       meditation: result.meditation,
       extras: result.extras,
       date: result.date,
-      affiliationId: result.affiliationId,
-      isPrivate: result.isPrivate,
       authorHidden: result.authorHidden,
     );
     if (!ok && vm.error != null) {
@@ -184,7 +179,7 @@ class DevotionDetailPage extends StatelessWidget {
       danger: true,
     );
     if (!ok) return;
-    if (await vm.delete()) {
+    if (await vm.delete(c)) {
       router.canPop() ? router.pop() : router.go(back);
     }
   }
@@ -297,7 +292,6 @@ class _AuthorInfoCard extends StatelessWidget {
         date: date,
         views: settings.showViews ? content.views : null,
         isPrivate: content.isPrivate,
-        affiliationId: content.affiliationId,
       ),
       footer: settings.allowLikes && me.can(Permission.devotionEngage)
           ? LikeButton(
@@ -481,6 +475,61 @@ class _PagerBar extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 글이 속한 묵상 모임: 모임 이름 · 몇째 날 · 그날 읽기. 누르면 모임 상세로 간다.
+class _PlanLink extends StatelessWidget {
+  const _PlanLink({required this.vm, required this.content, required this.me});
+
+  final DevotionDetailViewModel vm;
+  final ChurchContent content;
+  final Member me;
+
+  @override
+  Widget build(BuildContext context) {
+    if (content.planId.isEmpty) return const SizedBox.shrink();
+    final palette = context.palette;
+    return StreamBuilder<DevotionPlan?>(
+      stream: vm.planOf(content.planId),
+      builder: (context, snap) {
+        final p = snap.data;
+        if (p == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Material(
+            color: bibleTint(context) ?? palette.surface,
+            shape: context.edgedCardShape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => context.push(Routes.devotionPlan(me.churchId, p.id)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      AppIcons.calendarCheck,
+                      size: 18,
+                      color: palette.accent,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${p.title} · ${content.day + 1}일차 · ${p.labelOf(content.day)}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: palette.ink),
+                      ),
+                    ),
+                    Icon(AppIcons.caretRight, size: 18, color: palette.muted),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

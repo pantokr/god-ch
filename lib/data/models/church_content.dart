@@ -75,7 +75,8 @@ class ChurchContent {
     this.authorId = '',
     this.authorName = '',
     this.authorPhotoUrl = '',
-    this.affiliationId,
+    this.planId = '',
+    this.day = 0,
     this.authorHidden = false,
     this.createdAt,
     this.deleted = false,
@@ -125,8 +126,11 @@ class ChurchContent {
   final String authorName;
   final String authorPhotoUrl;
 
-  /// 글을 분류한 소속. 없으면 교회 전체다.
-  final String? affiliationId;
+  /// 이 글이 속한 묵상 모임 ([DevotionPlan]). 공개 범위는 모임의 소속들이다.
+  final String planId;
+
+  /// 묵상 모임 읽기표의 몇 번째 날(0부터) 글인가.
+  final int day;
 
   /// 글쓴이가 작성자를 비공개(익명)로 한 글인가. 교회가 허용한 경우에만 쓸 수 있다.
   final bool authorHidden;
@@ -171,7 +175,8 @@ class ChurchContent {
       authorId: d['createdBy'] as String? ?? '',
       authorName: d['authorName'] as String? ?? '',
       authorPhotoUrl: d['authorPhotoUrl'] as String? ?? '',
-      affiliationId: d['affiliationId'] as String?,
+      planId: d['planId'] as String? ?? '',
+      day: (d['day'] as num?)?.toInt() ?? 0,
       authorHidden: d['authorHidden'] == true,
       createdAt: created,
       deleted: d['deleted'] == true,

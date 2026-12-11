@@ -14,6 +14,7 @@ import '../../../core/mvvm/view_model_builder.dart';
 import '../../../core/theme.dart';
 import '../../../data/models/app_notification.dart';
 import '../view_model/notifications_view_model.dart';
+import '../../../core/widgets/glow.dart';
 
 /// 알림 탭: 내 알림 내역. 다른 화면처럼 상단 탭(뒤로가기 + 제목)이 있고,
 /// 삭제는 상단의 "삭제"를 눌러 삭제 모드로 들어가 체크박스로 골라 한꺼번에 한다 (평소에는 줄에 삭제 표시가 없다).
@@ -309,17 +310,21 @@ class _Title extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: tone.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(99),
+        // 새 알림은 그라데이션 말풍선, 읽은 알림은 회색.
+        if (isNew)
+          GradientPill(label, dense: true)
+        else
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: tone.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(color: tone, fontSize: 12, height: 1.3),
+            ),
           ),
-          child: Text(
-            label,
-            style: TextStyle(color: tone, fontSize: 12, height: 1.3),
-          ),
-        ),
         if (name.isNotEmpty) ...[
           const SizedBox(width: 8),
           Flexible(child: Text(name, style: textStyle)),

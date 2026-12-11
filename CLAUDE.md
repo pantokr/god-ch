@@ -20,8 +20,12 @@ Flutter(웹 우선) + Firebase 앱. 개요와 환경 설정은 [README.md](READM
 - 역할: 앱 운영자(`platformAdmin` 클레임, 교회 소속 아님) / 교회 운영자(`admin`) / 교역자(`staff`) / 교인(`member`).
 - 로그인은 아이디+비밀번호. `loginIds/{id}`가 아이디→이메일을 연결한다. 예약 아이디(`admin` 등)는 가상 이메일(`LoginId.aliasEmail`)로 로그인한다.
 - 교회는 앱 운영자의 승인(`churchRequests`)이나 직접 등록으로만 만들어지고, 입장은 만료 있는 초대 코드(`inviteCodes`)로만 가능하다.
-- **기능은 기도제목 · 모임 · 성경 셋뿐이다.** 레이아웃 다양화·페이지 편집·공지/일정/사진첩/설교영상은 없앴다. 새 기능은 왼쪽 메뉴(서랍)나 하단 탭(`ChurchShell`)에 항목만 더한다.
-- 성경(말씀묵상) 글은 `churches/{id}/devotions`에 있고 `ContentKind`와 `firestore.rules`가 일치해야 한다. 이미지 업로드는 교회·회원·모임 썸네일뿐이다(`storage.rules`).
+- **기능은 기도제목 · 모임 · 성경 셋과 그 셋을 모아 보는 홈뿐이다.** 레이아웃 다양화·페이지 편집·공지/일정/사진첩/설교영상은 없앴다. 새 기능은 왼쪽 메뉴(서랍)나 하단 탭(`ChurchShell`)에 항목만 더한다.
+- 하단 알약 탭은 홈 · 모임 일정 · 중보기도 · 말씀묵상이다. 홈(`ChurchSection.home`, `HomePage`, 교회의 첫 화면 `Routes.home`)은 공지 배너 · 인기 모임(`HomeViewModel.hottest`) · 최신 중보기도 · 최신 말씀묵상을 보인다. 내 활동은 서랍의 "나" 묶음에 있다 (모든 교인, 앱 개발자 제외).
+- 중보기도 · 말씀묵상은 소속을 고르지 않는다: 교인은 내 소속의 글을 모두 보고(교역자 이상은 모두), 카드의 말풍선(`AffiliationBubble`, `CasualCard.tag`)이 공개 소속을 알린다. 교인의 조회는 규칙을 통과하도록 소속마다(중보기도 `feedFor`) · 묵상 모임마다(`ContentRepository.ofPlans`) 따로 물어 합친다.
+- 말씀묵상은 **묵상 모임**(`churches/{id}/devotionPlans`, `DevotionPlan`) 중심이다: 읽기표 `readings`(날마다 "책:시작-끝" 덩어리, 최대 1200일) · 공개 소속 `affiliationIds`(1~20) · `participantIds`. 만들기 · 고치기 · 지우기는 `devotion.plan` 권한(만든 사람은 본인 모임, 범위 전체면 남의 모임도). 공개 소속의 교인이 참여하고, 참여자가 읽기표의 날(`day`)에 묵상 글을 올리면 같은 묶음에서 `devotionPlans/{id}/progress/{uid}`의 `done`에 그날이 더해져 진척이 오른다 (지우면 그날 남은 내 글이 없을 때 뺀다). 글자 수 · 개수 제한은 `DevotionPlan`과 규칙의 `planValid`가 일치해야 한다 (`test/devotion_plan_test.dart`).
+- 성경(말씀묵상) 글은 `churches/{id}/devotions`에 있고 `planId` · `day`를 가진다 (`ContentKind`와 `firestore.rules`가 일치). 읽기는 본인 글이거나 그 모임이 열려 있을 때(`planOpen`), 쓰기는 지우지 않은 모임의 참여자가 읽기표 안의 날에만(`planWritable`). 타인 글 수정 · 삭제는 `devotion.post` 범위 전체. 이미지 업로드는 교회·회원·모임 썸네일과 모임 공지 본문 이미지뿐이다(`storage.rules`).
+- 모임 일정 공지사항은 `churches/{id}/notices`에 있다 (제목 40자 · 본문 `blocks`는 글 `{text}` / 이미지 `{image}` 덩어리 목록, `Notice`와 `firestore.rules`가 일치). 쓰기는 일정 관리 권한이 전체(`isAll(.., 'meeting.manage')`, 앱은 `canManageNotices`)인 사람이 왼쪽 메뉴 공지사항 관리에서 하고, 이미지는 Storage `churches/{id}/notices`에 긴 변 1600px JPEG로 올린다. 모임 일정 화면 검색 필드 아래에 최신 3개가 보이며 모임 일정 설정의 `showNotices`로 끈다.
 - 모임은 `churches/{id}/meetings`에 있다 (모임장 · 정원 · 참여자 · 좋아요 · 조회수 · 썸네일 `imageUrl`, 제목 24자 · 장소 8자 제한은 `Meeting.maxTitle`/`maxPlace`와 규칙이 일치). 목록 모양은 알록달록 / 심플 중 사용자가 고른다(`ListStyleController`).
 - 중보기도 글에는 제목이 있다 (새 글은 필수, 1~30자는 `Prayer.maxTitle`과 `firestore.rules`가 일치, 제목 받기 전의 옛 글은 비어 있고 카드에서는 "중보기도"가 제목 자리에 온다). 카드의 제목은 `CasualCard.title`(이름은 `name`)이고 폰에서 30자가 다 보이는지는 `test/text_scale_layout_test.dart`가 확인한다.
 - 말씀묵상 글(구절 한 단락)에는 교인이 자기 글을 남긴다: `churches/{id}/devotions/{글}/reflections/{uid}` (한 사람 한 편에 한 개, `firestore.rules`의 reflections 규칙, 길이 1000자는 `DevotionReflection.maxLength`와 일치).

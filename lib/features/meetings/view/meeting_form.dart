@@ -350,8 +350,10 @@ class _FormState extends State<_Form> {
                 ),
                 const SizedBox(height: 16),
                 // 입장 조건: 모임장이 참여 신청을 승인해야 하는가.
+                // 선택지 글자("모임장 승인")는 잘리지 않는다 (좁으면 줄을 바꾼다).
                 ChoiceRow<bool>(
                   label: '입장 조건',
+                  roomy: true,
                   options: const [
                     ChoiceOption(false, '자유 참여'),
                     ChoiceOption(true, '모임장 승인'),

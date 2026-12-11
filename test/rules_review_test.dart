@@ -75,6 +75,24 @@ void main() {
     expect(block, isNot(contains('resource.data.date > request.time')));
   });
 
+  test('공지는 게시된 것만 교인이 읽고 게시 상태만 바꿀 때는 수정 시각을 건드리지 않는다', () {
+    final block = after('match /notices/{noticeId}', length: 3200);
+    expect(
+      block,
+      contains(
+        "resource.data.get('published', true) == true || isAll(churchId, 'meeting.manage')",
+      ),
+    );
+    expect(block, contains("'imageUrl', 'published', 'authorId'"));
+    expect(
+      block,
+      contains(
+        "changed().hasOnly(['title', 'blocks', 'imageUrl', 'published', 'updatedAt'])",
+      ),
+    );
+    expect(block, contains("!changed().hasAny(['updatedAt'])"));
+  });
+
   test('기도 응답은 교인만 읽는다 (앱 운영자 제외)', () {
     final block = after('match /responses/{responseId}', length: 600);
     expect(block, contains('allow read: if isActive(churchId)'));
