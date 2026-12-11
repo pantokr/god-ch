@@ -8,58 +8,43 @@ import '../../../app/app_scope.dart';
 import '../../../app/routes.dart';
 import '../../../core/format.dart';
 import '../../../core/icons.dart';
-import '../../../core/layout/responsive.dart';
 import '../../../core/mvvm/view_model_builder.dart';
-import '../../../core/theme.dart';
 import '../../../core/widgets/stat_icons.dart' show Pastel;
 import '../../../data/models/meeting_settings.dart';
 import '../../../data/models/member.dart';
 import '../../../data/models/notice.dart';
 import '../../home/view/content_widgets.dart';
 import '../view_model/notice_view_models.dart';
-import '../../../core/widgets/glow.dart';
+import '../../../core/widgets/pressable.dart';
 import '../../../core/image_ratio.dart';
 
-/// 모임 일정 화면의 검색 필드 아래 공지사항: 게시된 최신 공지를 넘겨 보는 배너.
-/// 모임 일정 격자(알록달록 카드)와 같은 모양이다: 이미지가 중심인 테두리 없는 카드, 이미지 위의 반투명 흰 알약,
-/// 아래(넓은 화면은 오른쪽)에 제목과 작은 회색 줄. 한 장이 폭 전체를 차지하고, 손가락 · 마우스로 밀거나 5초마다 저절로 넘어간다.
-/// 모임 일정 설정에서 공지 표시를 껐거나 게시된 공지가 없으면 아무것도 그리지 않는다.
-class NoticeStrip extends StatelessWidget {
-  const NoticeStrip({super.key, required this.me});
+/// 홈 맨 위 히어로에 싣는 공지를 받아 [builder]에 넘긴다.
+/// 받기 전에는 null, 모임 일정 설정에서 공지 표시를 껐거나 게시된 공지가 없으면 빈 목록이다.
+class NoticeFeed extends StatelessWidget {
+  const NoticeFeed({super.key, required this.me, required this.builder});
 
   final Member me;
+  final Widget Function(BuildContext context, List<Notice>? notices) builder;
 
-  /// 배너에 싣는 공지 수.
+  /// 히어로에 싣는 공지 수.
   static const shown = 5;
 
   @override
   Widget build(BuildContext context) {
     return ViewModelBuilder<NoticeListViewModel>(
-      key: ValueKey('notice-strip/${me.churchId}'),
+      key: ValueKey('notice-feed/${me.churchId}'),
       create: (context) =>
           NoticeListViewModel(AppScope.read(context).meetings, me.churchId),
-      // 설정을 받기 전에는 그리지 않는다 (꺼 둔 교회에서 잠깐 보였다 사라지지 않게).
       builder: (context, vm) => StreamBuilder<MeetingSettings>(
         stream: vm.settings,
         builder: (context, settings) {
-          if (settings.data?.showNotices != true) {
-            return const SizedBox.shrink();
-          }
+          final s = settings.data;
+          if (s == null) return builder(context, null);
+          if (!s.showNotices) return builder(context, const []);
           return StreamBuilder<List<Notice>>(
             stream: vm.visible,
-            builder: (context, snap) {
-              final items = snap.data ?? const <Notice>[];
-              if (items.isEmpty) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(top: 20),
-                child: Gutter(
-                  child: _NoticeCarousel(
-                    notices: items.take(shown).toList(),
-                    churchId: me.churchId,
-                  ),
-                ),
-              );
-            },
+            builder: (context, snap) =>
+                builder(context, snap.data?.take(shown).toList()),
           );
         },
       ),
@@ -67,26 +52,44 @@ class NoticeStrip extends StatelessWidget {
   }
 }
 
-class _NoticeCarousel extends StatefulWidget {
-  const _NoticeCarousel({required this.notices, required this.churchId});
+/// 홈 히어로: 공지를 폭 전체로 넘겨 보는 이미지 띠. 손가락 · 마우스로 밀거나 5초마다 저절로 넘어간다.
+/// 이미지 위에 공지 알약 · 올린 때 · 제목을 흰 글자로 얹는다. 아래 [overlap]만큼은 위로 올라오는 홈 내용이 덮으므로
+/// 글과 점은 그 위에 둔다. [radius]는 넓은 화면에서 띠의 모서리 (폰은 화면 끝까지 차서 0).
+class NoticeHero extends StatefulWidget {
+  const NoticeHero({
+    super.key,
+    required this.notices,
+    required this.churchId,
+    this.overlap = 0,
+    this.radius = 0,
+  });
 
   final List<Notice> notices;
   final String churchId;
+  final double overlap;
+  final double radius;
+
+  /// 폰 히어로의 가로:세로 비 (앱의 썸네일 비율).
+  static const phoneRatio = ImageRatio.cover;
+
+  /// 넓은 화면 히어로의 가로:세로 비 (폭 전체 썸네일 비율은 너무 높다).
+  static const wideRatio = 2.4;
+
+  /// 이 폭부터는 낮고 긴 띠로 보인다.
+  static const wideFrom = 600.0;
+
+  /// 폭이 [width]일 때 히어로 높이 (화면 높이의 0.6을 넘지 않는다).
+  static double heightFor(BuildContext context, double width) {
+    final h = width / (width >= wideFrom ? wideRatio : phoneRatio);
+    final cap = MediaQuery.sizeOf(context).height * 0.6;
+    return h > cap ? cap : h;
+  }
 
   @override
-  State<_NoticeCarousel> createState() => _NoticeCarouselState();
+  State<NoticeHero> createState() => _NoticeHeroState();
 }
 
-class _NoticeCarouselState extends State<_NoticeCarousel> {
-  /// 이미지 영역의 가로:세로 비 (앱의 썸네일 비율).
-  static const _imageRatio = ImageRatio.cover;
-
-  /// 넓은 화면에서 이미지가 차지하는 최대 폭 (나머지는 글).
-  static const _wideImageMax = 340.0;
-
-  /// 이 폭부터는 이미지를 왼쪽, 글을 오른쪽에 둔다 (전체 폭 이미지는 너무 높아진다).
-  static const _wideFrom = 600.0;
-
+class _NoticeHeroState extends State<NoticeHero> {
   /// 저절로 넘어가는 간격.
   static const _interval = Duration(seconds: 5);
 
@@ -103,7 +106,7 @@ class _NoticeCarouselState extends State<_NoticeCarousel> {
   }
 
   @override
-  void didUpdateWidget(covariant _NoticeCarousel old) {
+  void didUpdateWidget(covariant NoticeHero old) {
     super.didUpdateWidget(old);
     if (_page >= _count) _page = 0;
     _restartTimer();
@@ -139,26 +142,16 @@ class _NoticeCarouselState extends State<_NoticeCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(1);
     return LayoutBuilder(
       builder: (context, box) {
-        final width = box.maxWidth;
-        final wide = width >= _wideFrom;
-        // 한 장이 폭 전체를 차지한다.
-        // 폰: 폭 전체 이미지 + 아래 글 두 줄. 넓은 화면: 왼쪽 이미지(최대 340) + 오른쪽 글.
-        final imageWidth = wide
-            ? (width * 0.42).clamp(0.0, _wideImageMax)
-            : width;
-        final height = wide
-            ? imageWidth / _imageRatio
-            : width / _imageRatio + 62 * scale;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: height,
+        final wide = box.maxWidth >= NoticeHero.wideFrom;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(widget.radius),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
               // 웹에서는 마우스로도 끌어 넘긴다.
-              child: ScrollConfiguration(
+              ScrollConfiguration(
                 behavior: ScrollConfiguration.of(context).copyWith(
                   dragDevices: {
                     PointerDeviceKind.touch,
@@ -178,151 +171,220 @@ class _NoticeCarouselState extends State<_NoticeCarousel> {
                     notice: widget.notices[i],
                     churchId: widget.churchId,
                     wide: wide,
-                    imageWidth: imageWidth,
+                    bottom: widget.overlap,
                   ),
                 ),
               ),
-            ),
-            if (_count > 1) ...[
-              const SizedBox(height: 10),
-              GradientDots(count: _count, page: _page, onTap: _goTo),
+              if (_count > 1)
+                Positioned(
+                  right: wide ? 24 : 16,
+                  bottom: widget.overlap + (wide ? 26 : 18),
+                  child: _HeroDots(count: _count, page: _page, onTap: _goTo),
+                ),
             ],
-          ],
+          ),
         );
       },
     );
   }
 }
 
-/// 배너 한 장 (폭 전체): 이미지(없으면 파스텔 면에 확성기).
-/// 폰은 이미지 아래에 제목과 올린 때, 넓은 화면은 이미지 오른쪽에 제목 · 올린 때 · 본문 앞부분.
+/// 히어로 위의 흰 점: 지금 장은 길게.
+class _HeroDots extends StatelessWidget {
+  const _HeroDots({required this.count, required this.page, this.onTap});
+
+  final int count;
+  final int page;
+  final ValueChanged<int>? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < count; i++)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap == null ? null : () => onTap!(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOutCubic,
+                width: i == page ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  color: Colors.white.withValues(alpha: i == page ? 0.95 : 0.5),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 히어로 한 장: 이미지(없으면 파스텔 면에 확성기) 위에 어두워지는 막과 흰 글자.
+/// 폰은 아래쪽, 넓은 화면은 왼쪽에 글을 둔다 (넓은 화면은 본문 앞부분도). [bottom]은 덮이는 높이.
 class _NoticeSlide extends StatelessWidget {
   const _NoticeSlide({
     required this.notice,
     required this.churchId,
     required this.wide,
-    required this.imageWidth,
+    required this.bottom,
   });
 
   final Notice notice;
   final String churchId;
   final bool wide;
-  final double imageWidth;
+  final double bottom;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final n = notice;
     final hue = Pastel.hue(Pastel.indexOf(n.id));
     final cover = n.coverUrl;
-    final soft = palette.muted.withValues(alpha: 0.62);
-    final radius = BorderRadius.circular(AppRadius.control);
+    const white = Colors.white;
 
-    final image = AspectRatio(
-      aspectRatio: ImageRatio.cover,
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // 모임 카드와 같은 파스텔 면 (이미지가 없거나 불러오는 동안).
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    hue.withValues(alpha: 0.85),
-                    hue.withValues(alpha: 0.45),
-                  ],
-                ),
+    return Pressable(
+      onTap: () => context.push(Routes.notice(churchId, n.id)),
+      lift: 0,
+      builder: (context, hovered) => Stack(
+        fit: StackFit.expand,
+        children: [
+          // 모임 카드와 같은 파스텔 면 (이미지가 없거나 불러오는 동안).
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [hue, Color.lerp(hue, Colors.black, 0.3)!],
               ),
             ),
-            if (cover.isNotEmpty)
-              ContentImage(cover)
-            else
-              Align(
-                alignment: const Alignment(0.82, 0.2),
-                child: Icon(
-                  AppIcons.megaphone,
-                  size: 64,
-                  color: Colors.white.withValues(alpha: 0.85),
-                ),
+          ),
+          AnimatedScale(
+            scale: hovered ? 1.03 : 1,
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.easeOutCubic,
+            child: cover.isNotEmpty
+                ? ContentImage(cover)
+                : Align(
+                    alignment: const Alignment(0.75, -0.4),
+                    child: Icon(
+                      AppIcons.megaphone,
+                      size: 72,
+                      color: white.withValues(alpha: 0.85),
+                    ),
+                  ),
+          ),
+          // 어두워지는 막: 흰 글자가 어떤 사진 위에서도 읽히게.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: wide ? Alignment.centerLeft : Alignment.topCenter,
+                end: wide ? Alignment.centerRight : Alignment.bottomCenter,
+                stops: const [0, 0.55, 1],
+                colors: wide
+                    ? const [
+                        Color(0xB4000000),
+                        Color(0x3C000000),
+                        Color(0x00000000),
+                      ]
+                    : const [
+                        Color(0x00000000),
+                        Color(0x30000000),
+                        Color(0xD2000000),
+                      ],
               ),
-          ],
-        ),
-      ),
-    );
-
-    final title = Text(
-      n.title,
-      maxLines: wide ? 2 : 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: wide ? 17 : 15,
-        height: 1.35,
-        fontWeight: FontWeight.w500,
-      ),
-    );
-    final date = Text(
-      fmtPosted(n.createdAt),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: soft, fontSize: 12.5, height: 1.3),
-    );
-
-    return InkWell(
-      onTap: () => context.push(Routes.notice(churchId, n.id)),
-      borderRadius: radius,
-      child: wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            ),
+          ),
+          Positioned(
+            left: wide ? 32 : 20,
+            right: wide ? null : 20,
+            width: wide ? 400 : null,
+            top: wide ? 28 : null,
+            bottom: bottom + (wide ? 28 : 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(width: imageWidth, child: image),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        title,
-                        const SizedBox(height: 6),
-                        date,
-                        if (n.plainText.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          Flexible(
-                            child: Text(
-                              n.plainText,
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: palette.ink.withValues(alpha: 0.75),
-                                fontSize: 14,
-                                height: 1.55,
-                              ),
+                Row(
+                  children: [
+                    // 사진 위의 잔잔한 반투명 흰 알약.
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(8, 3, 10, 3),
+                      decoration: BoxDecoration(
+                        color: white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(AppIcons.megaphone, size: 12, color: white),
+                          SizedBox(width: 4),
+                          Text(
+                            '공지',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.2,
+                              color: white,
                             ),
                           ),
                         ],
-                      ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        fmtPosted(n.createdAt),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: white.withValues(alpha: 0.8),
+                          fontSize: 12,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  n.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: wide ? 26 : 22,
+                    height: 1.28,
+                    letterSpacing: -0.6,
+                    color: white,
+                    shadows: const [
+                      Shadow(color: Color(0x66000000), blurRadius: 8),
+                    ],
+                  ),
+                ),
+                if (wide && n.plainText.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Flexible(
+                    child: Text(
+                      n.plainText,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: white.withValues(alpha: 0.82),
+                        fontSize: 14,
+                        height: 1.55,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                image,
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [title, const SizedBox(height: 4), date],
-                  ),
-                ),
+                ],
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
 }

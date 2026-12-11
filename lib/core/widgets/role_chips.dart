@@ -30,9 +30,11 @@ class AffiliationChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(AppIcons.users, size: compact ? 11 : 13),
+              // 아주 좁은 자리(격자 카드의 이름 옆)에서도 넘치지 않게 아이콘도 줄어들 수 있다.
+              Flexible(child: Icon(AppIcons.users, size: compact ? 11 : 13)),
               const SizedBox(width: 4),
               Flexible(
+                flex: 6,
                 child: Text(
                   name,
                   maxLines: 1,

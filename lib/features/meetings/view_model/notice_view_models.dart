@@ -12,7 +12,7 @@ import '../data/notice_repository.dart';
 /// (`firestore.rules`의 notices 규칙 `isAll(교회, 'meeting.manage')`와 같다).
 bool canManageNotices(Member me) => me.canAll(Permission.meetingManage);
 
-/// 공지 목록과 모임 일정 설정(공지 표시 여부). 모임 일정 화면의 공지 영역과 공지사항 관리가 쓴다.
+/// 공지 목록과 모임 일정 설정(공지 표시 여부). 홈의 공지 배너와 공지사항 관리가 쓴다.
 class NoticeListViewModel extends ViewModel {
   NoticeListViewModel(MeetingRepository repo, this.churchId)
     : _notices = repo.notices,
@@ -26,7 +26,7 @@ class NoticeListViewModel extends ViewModel {
   /// 모든 공지 (게시 · 비게시): 공지사항 관리 전용.
   final Stream<List<Notice>> items;
 
-  /// 게시된 공지: 모임 일정 화면의 공지 영역.
+  /// 게시된 공지: 홈의 공지 배너.
   final Stream<List<Notice>> visible;
   final Stream<MeetingSettings> settings;
 

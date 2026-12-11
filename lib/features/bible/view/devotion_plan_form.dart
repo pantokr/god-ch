@@ -12,18 +12,19 @@ import '../../../core/widgets/char_counter.dart';
 import '../../../core/widgets/labeled_field.dart';
 import '../../../core/widgets/role_chips.dart';
 import '../../../core/widgets/toast.dart';
-import '../../../data/bible_books.dart';
 import '../../../data/models/affiliation.dart';
 import '../../../data/models/devotion_plan.dart';
 import '../../../data/models/member.dart';
 import '../view_model/devotion_plan_form_view_model.dart';
 
-/// 묵상 모임 만들기 · 수정 화면 (상단 탭이 없는 전체 화면). 저장하면 true.
-Future<bool?> showDevotionPlanForm(
+/// 묵상 모임 만들기 · 정보 수정 화면 (제목 · 소개 · 공개 소속 · 기간 · 진행 · 시작일). 저장하면 모임 ID.
+/// 기간 · 진행은 만들 때만 고르고(수정에서는 보기만), 시작일은 시작 전에만 고친다.
+/// 칸은 내용 구성(`showPlanCompose`)에서 따로 넣는다.
+Future<String?> showDevotionPlanForm(
   BuildContext context, {
   required Member me,
   DevotionPlan? initial,
-}) => Navigator.of(context, rootNavigator: true).push<bool>(
+}) => Navigator.of(context, rootNavigator: true).push<String>(
   MaterialPageRoute(
     builder: (_) => Builder(
       builder: (context) => SubPage(
@@ -45,16 +46,6 @@ Future<bool?> showDevotionPlanForm(
   ),
 );
 
-/// 범위를 한 번에 고르는 묶음.
-const _presets = <(String, int, int)>[
-  ('성경 전체', 0, 65),
-  ('구약', 0, 38),
-  ('신약', 39, 65),
-  ('사복음서', 39, 42),
-  ('시편', 18, 18),
-  ('잠언', 19, 19),
-];
-
 class _Form extends StatefulWidget {
   const _Form({required this.vm});
 
@@ -72,16 +63,7 @@ class _FormState extends State<_Form> {
   );
   late final String _start = _snapshot();
 
-  /// 처음 상태와 비교해 바뀐 것이 있는지 알기 위한 값 모음.
-  String _snapshot() => [
-    vm.startBook,
-    vm.startChapter,
-    vm.endBook,
-    vm.endChapter,
-    vm.perDay,
-    (vm.affiliationIds.toList()..sort()).join(','),
-    fmtDate(vm.startDate),
-  ].join('|');
+  String _snapshot() => (vm.affiliationIds.toList()..sort()).join(',');
 
   late final Stream<List<Affiliation>> _affiliations = AppScope.read(context)
       .affiliations
@@ -97,27 +79,15 @@ class _FormState extends State<_Form> {
   Future<void> _save() async {
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
-    final ok = await vm.save(
+    final id = await vm.save(
       title: _title.text,
       description: _description.text,
     );
-    if (ok) {
-      nav.pop(true);
+    if (id != null) {
+      nav.pop(id);
     } else if (vm.error != null) {
       showToastOn(messenger, vm.error!);
     }
-  }
-
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final d = await showAppDatePicker(
-      context,
-      initialDate: vm.startDate,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 3),
-      title: '시작일',
-    );
-    if (d != null) vm.setStartDate(d);
   }
 
   @override
@@ -126,7 +96,8 @@ class _FormState extends State<_Form> {
       isDirty: () =>
           _title.text != (vm.initial?.title ?? '') ||
           _description.text != (vm.initial?.description ?? '') ||
-          _snapshot() != _start,
+          _snapshot() != _start ||
+          vm.typeDirty,
       listenable: Listenable.merge([_title, _description, vm]),
       child: ListenableBuilder(
         listenable: vm,
@@ -135,15 +106,103 @@ class _FormState extends State<_Form> {
     );
   }
 
+  Future<void> _pickStart(BuildContext context) async {
+    final now = DateTime.now();
+    final d = await showAppDatePicker(
+      context,
+      initialDate: vm.startDate,
+      // 고칠 때는 아직 시작 전인 날(내일 이후)로만 옮긴다 (규칙도 같다).
+      firstDate: vm.creating
+          ? DateTime(now.year - 1)
+          : DateTime(now.year, now.month, now.day + 1),
+      lastDate: DateTime(now.year + 3),
+      title: '시작일',
+    );
+    if (d != null) vm.setStartDate(d);
+  }
+
+  /// 기간 · 진행 · 시작일. 만들 때만 고르고, 수정에서는 형태를 보기만 한다.
+  List<Widget> _typeFields(BuildContext context) {
+    final palette = context.palette;
+    Widget chips<T>(
+      List<T> values,
+      T selected,
+      String Function(T) label,
+      void Function(T) onTap,
+    ) => Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final v in values)
+          AffiliationChoiceChip(
+            label: label(v),
+            selected: v == selected,
+            onTap: () => onTap(v),
+          ),
+      ],
+    );
+    final start = vm.unit.dated
+        ? LabeledField(
+            label: '시작일',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: vm.canChooseStart
+                  ? OutlinedButton.icon(
+                      onPressed: () => _pickStart(context),
+                      icon: const Icon(AppIcons.calendar, size: 16),
+                      label: Text(fmtDate(vm.startDate)),
+                    )
+                  : Text(
+                      fmtDate(vm.startDate),
+                      style: TextStyle(color: palette.ink),
+                    ),
+            ),
+          )
+        : null;
+    if (!vm.canChooseType) {
+      return [
+        LabeledField(
+          label: '형태',
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              vm.initial!.typeLabel,
+              style: TextStyle(color: palette.ink),
+            ),
+          ),
+        ),
+        if (start != null) ...[const SizedBox(height: 12), start],
+      ];
+    }
+    return [
+      LabeledField(
+        label: '기간',
+        child: chips(
+          const [true, false],
+          vm.unit.dated,
+          (d) => d ? '기간형' : '자유형',
+          vm.setDated,
+        ),
+      ),
+      if (vm.unit.dated) ...[
+        const SizedBox(height: 12),
+        LabeledField(
+          label: '진행',
+          child: chips(
+            const [PlanUnit.day, PlanUnit.week],
+            vm.unit,
+            (u) => u.label,
+            vm.setPace,
+          ),
+        ),
+        const SizedBox(height: 12),
+        ?start,
+      ],
+    ];
+  }
+
   Widget _content(BuildContext context) {
     final palette = context.palette;
-    final readings = vm.readings;
-    final preview = DevotionPlan(
-      id: '',
-      title: '',
-      startDate: vm.startDate,
-      readings: readings,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -205,134 +264,8 @@ class _FormState extends State<_Form> {
                     );
                   },
                 ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                LabeledField(
-                  label: '범위',
-                  alignTop: true,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (label, first, last) in _presets)
-                        AffiliationChoiceChip(
-                          label: label,
-                          selected:
-                              vm.startBook == first &&
-                              vm.startChapter == 1 &&
-                              vm.endBook == last &&
-                              vm.endChapter == bibleChapterCounts[last],
-                          onTap: () => vm.setBooks(first, last),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                LabeledField(
-                  label: '시작',
-                  child: _ChapterPicker(
-                    book: vm.startBook,
-                    chapter: vm.startChapter,
-                    onChanged: vm.setStart,
-                  ),
-                ),
                 const SizedBox(height: 12),
-                LabeledField(
-                  label: '끝',
-                  child: _ChapterPicker(
-                    book: vm.endBook,
-                    chapter: vm.endChapter,
-                    onChanged: vm.setEnd,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                LabeledField(
-                  label: '하루 분량',
-                  child: Row(
-                    children: [
-                      IconButton.outlined(
-                        onPressed: vm.perDay <= 1
-                            ? null
-                            : () => vm.setPerDay(vm.perDay - 1),
-                        icon: const Icon(AppIcons.minus, size: 16),
-                      ),
-                      SizedBox(
-                        width: 64,
-                        child: Text(
-                          '${vm.perDay}장',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 16),
-                        ),
-                      ),
-                      IconButton.outlined(
-                        onPressed:
-                            vm.perDay >= DevotionPlanFormViewModel.maxPerDay
-                            ? null
-                            : () => vm.setPerDay(vm.perDay + 1),
-                        icon: const Icon(AppIcons.plus, size: 16),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                LabeledField(
-                  label: '시작일',
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      onPressed: _pickDate,
-                      icon: const Icon(AppIcons.calendar, size: 16),
-                      label: Text(fmtDate(vm.startDate)),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                // 읽기표 미리보기: 일수 · 끝나는 날과 처음 며칠.
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: palette.brand.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: readings.isEmpty
-                        ? Text('범위 확인', style: TextStyle(color: palette.muted))
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${readings.length}일 · ${fmtDate(preview.startDate)} ~ ${fmtDate(preview.endDate)}',
-                                style: TextStyle(
-                                  color: readings.length > DevotionPlan.maxDays
-                                      ? Theme.of(context).colorScheme.error
-                                      : palette.ink,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              for (var d = 0; d < readings.length && d < 3; d++)
-                                Text(
-                                  '${d + 1}일차  ${preview.labelOf(d)}',
-                                  style: TextStyle(color: palette.muted),
-                                ),
-                              if (readings.length > 3)
-                                Text(
-                                  '…',
-                                  style: TextStyle(color: palette.muted),
-                                ),
-                            ],
-                          ),
-                  ),
-                ),
+                ..._typeFields(context),
                 const SizedBox(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
@@ -343,10 +276,7 @@ class _FormState extends State<_Form> {
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
-                      onPressed:
-                          vm.busy ||
-                              readings.isEmpty ||
-                              vm.affiliationIds.isEmpty
+                      onPressed: vm.busy || vm.affiliationIds.isEmpty
                           ? null
                           : _save,
                       child: const Text('저장'),
@@ -360,52 +290,4 @@ class _FormState extends State<_Form> {
       ],
     );
   }
-}
-
-/// 권 · 장 고르기 (드롭다운 두 개).
-class _ChapterPicker extends StatelessWidget {
-  const _ChapterPicker({
-    required this.book,
-    required this.chapter,
-    required this.onChanged,
-  });
-
-  final int book;
-  final int chapter;
-  final void Function(int book, int chapter) onChanged;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        flex: 3,
-        child: DropdownButtonFormField<int>(
-          key: ValueKey('book$book'),
-          initialValue: book,
-          isExpanded: true,
-          menuMaxHeight: 420,
-          items: [
-            for (var b = 0; b < bibleBooks.length; b++)
-              DropdownMenuItem(value: b, child: Text(bibleBooks[b])),
-          ],
-          onChanged: (b) => b == null ? null : onChanged(b, 1),
-        ),
-      ),
-      const SizedBox(width: 8),
-      Expanded(
-        flex: 2,
-        child: DropdownButtonFormField<int>(
-          key: ValueKey('ch$book/$chapter'),
-          initialValue: chapter,
-          isExpanded: true,
-          menuMaxHeight: 420,
-          items: [
-            for (var c = 1; c <= bibleChapterCounts[book]; c++)
-              DropdownMenuItem(value: c, child: Text('$c장')),
-          ],
-          onChanged: (c) => c == null ? null : onChanged(book, c),
-        ),
-      ),
-    ],
-  );
 }

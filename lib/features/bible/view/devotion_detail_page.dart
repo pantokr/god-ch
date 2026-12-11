@@ -32,6 +32,7 @@ import '../view_model/devotion_detail_view_model.dart';
 import 'devotion_form.dart';
 import 'verse_card.dart';
 import 'reflections_card.dart';
+import 'devotion_tone.dart';
 
 /// 주소 `/churches/:cid/devotion/:id`: 말씀 상세. 말씀 · 묵상 · 반응 · 댓글이 분리된 카드로 보인다.
 class DevotionDetailPage extends StatelessWidget {
@@ -80,7 +81,7 @@ class DevotionDetailPage extends StatelessWidget {
               );
             }
             return SubPage(
-              title: c.title,
+              title: c.headline,
               fallbackLocation: back,
               actions: [
                 // 수정도 삭제와 같은 기준이다: 본인 글은 본인이, 타인 글은 글 관리 범위가 전체여야 한다.
@@ -174,7 +175,7 @@ class DevotionDetailPage extends StatelessWidget {
     final ok = await confirmChange(
       context,
       title: '말씀 삭제',
-      body: '"${c.title}"을(를) 삭제할까요?',
+      body: '"${c.headline}"을(를) 삭제할까요?',
       confirmLabel: '삭제',
       danger: true,
     );
@@ -211,7 +212,7 @@ class _Section extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 18, color: palette.accent),
+                Icon(icon, size: 18, color: palette.devotion),
                 const SizedBox(width: 8),
                 Text(label, style: Theme.of(context).textTheme.titleMedium),
               ],
@@ -349,8 +350,11 @@ class _PassagesState extends State<_Passages> {
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        VerseCard(title: p.title, body: p.body),
-        const SizedBox(height: 12),
+        // 성경을 인용하지 않은 묵상은 말씀 카드 없이 묵상만 보인다.
+        if (p.title.isNotEmpty || p.body.isNotEmpty) ...[
+          VerseCard(title: p.title, body: p.body),
+          const SizedBox(height: 12),
+        ],
         _MeditationCard(meditation: p.meditation),
       ],
     );
@@ -368,7 +372,7 @@ class _PassagesState extends State<_Passages> {
           _PagerBar(
             index: i,
             count: count,
-            title: p.title,
+            title: p.title.isEmpty ? '묵상 ${i + 1}' : p.title,
             onPrev: i == 0 ? null : () => _go(i - 1, count),
             onNext: i == count - 1 ? null : () => _go(i + 1, count),
             onDot: (k) => _go(k, count),
@@ -511,12 +515,17 @@ class _PlanLink extends StatelessWidget {
                     Icon(
                       AppIcons.calendarCheck,
                       size: 18,
-                      color: palette.accent,
+                      color: palette.devotion,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        '${p.title} · ${content.day + 1}일차 · ${p.labelOf(content.day)}',
+                        [
+                          p.title,
+                          ?p.postItemName(content.day),
+                          if (p.postItemName(content.day) != null)
+                            p.labelOf(content.day),
+                        ].join(' · '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: palette.ink),

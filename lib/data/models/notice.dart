@@ -33,7 +33,7 @@ class NoticeBlock {
   int get hashCode => Object.hash(text, imageUrl);
 }
 
-/// 모임 일정 화면의 검색 필드 아래에 보이는 공지사항 (`churches/{id}/notices`).
+/// 홈 맨 위에 보이는 공지사항 (`churches/{id}/notices`).
 /// 일정 관리(전체) 권한이 있는 사람이 왼쪽 메뉴의 공지사항 관리에서 쓰고, 보일지는 모임 일정 설정의
 /// `showNotices`가 정한다. 길이 제한은 `firestore.rules`의 notices 규칙과 같다.
 class Notice {

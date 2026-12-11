@@ -1,5 +1,7 @@
 import '../../../core/widgets/anonymous_author.dart';
 import '../../../core/widgets/casual_card.dart';
+import '../../../core/widgets/editorial.dart';
+import '../../../core/widgets/pressable.dart';
 import '../../../data/bible_reference.dart' show splitVerseTitle;
 import '../../../core/widgets/toast.dart';
 import '../../../core/layout/responsive.dart';
@@ -22,7 +24,6 @@ import '../../../core/theme.dart';
 import '../../../core/widgets/create_fab.dart';
 import '../../../core/widgets/refresh_scope.dart';
 import '../../../core/widgets/read_status_bar.dart';
-import '../../../core/widgets/sort_pad.dart';
 import '../../../core/widgets/stat_icons.dart';
 import '../../../core/widgets/thumbnail_avatar.dart';
 import '../../../data/models/permission.dart';
@@ -38,6 +39,7 @@ import '../../../core/widgets/affiliation_bubble.dart';
 import '../../../data/models/devotion_plan.dart';
 import 'devotion_plan_form.dart';
 import 'plan_widgets.dart';
+import 'devotion_tone.dart';
 
 /// 말씀묵상: 내게 열린 묵상 모임(가로로 넘기는 카드)과, 그 모임들에 올라온 묵상 전부.
 /// 소속은 고르지 않는다: 교인은 내 소속에 공개된 모임의 글을 모두 보고, 카드의 말풍선으로 공개 소속을 안다.
@@ -90,9 +92,24 @@ class BiblePage extends StatelessWidget {
                               builder: (context, planSnap) => Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  // 검색 필드는 탭 설명 위에 있다.
-                                  _SearchField(vm: vm),
-                                  const SizedBox(height: PageTitle.searchGap),
+                                  // 검색 캡슐과 정렬 칩.
+                                  ListToolbar(
+                                    search: SearchCapsule(
+                                      hint: '말씀, 묵상, 이름으로 검색하세요',
+                                      initial: vm.query,
+                                      onChanged: vm.setQuery,
+                                    ),
+                                    sort: SortChips(
+                                      labels: [
+                                        for (final s in DevotionSort.values)
+                                          s.label,
+                                      ],
+                                      selected: vm.sort.index,
+                                      onSelect: (i) =>
+                                          vm.setSort(DevotionSort.values[i]),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 32),
                                   _PlanStrip(
                                     me: me,
                                     plans: planSnap.data,
@@ -136,8 +153,12 @@ class BiblePage extends StatelessWidget {
 
   Future<void> _add(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await showDevotionPlanForm(context, me: me);
-    if (ok == true) showToastOn(messenger, '추가되었습니다');
+    final router = GoRouter.of(context);
+    final id = await showDevotionPlanForm(context, me: me);
+    if (id == null) return;
+    showToastOn(messenger, '추가되었습니다');
+    // 만든 모임으로 가서 내용 구성을 이어 한다.
+    router.push(Routes.devotionPlan(me.churchId, id));
   }
 }
 
@@ -180,11 +201,11 @@ class _PlanStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final list = plans;
-    final palette = context.palette;
     final gutter = textGutter(context);
-    final header = Padding(
-      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
-      child: Text('묵상 모임', style: Theme.of(context).textTheme.titleMedium),
+    final header = SectionHead(
+      index: 1,
+      title: '묵상 모임',
+      trailing: list == null || list.isEmpty ? null : _Count(list.length),
     );
     if (list == null) {
       return const Padding(
@@ -199,17 +220,18 @@ class _PlanStrip extends StatelessWidget {
           header,
           Padding(
             padding: EdgeInsets.symmetric(horizontal: gutter),
-            child: const EmptyHint('묵상 모임 없음'),
+            child: const SoftEmpty('묵상 모임 없음', icon: AppIcons.bookMarked),
           ),
+          const SizedBox(height: 36),
         ],
       );
     }
-    // 참여 중 · 진행 중이 앞, 끝난 모임은 뒤.
+    // 참여 중 · 진행 중이 앞, 분량이 끝난 모임은 뒤.
     final sorted = [...list]
       ..sort((a, b) {
         int rank(DevotionPlan p) =>
             (p.joinedBy(me.id) ? 0 : 2) +
-            (p.ended ? 4 : 0) +
+            (p.pastLast ? 4 : 0) +
             (p.started ? 0 : 1);
         return rank(a).compareTo(rank(b));
       });
@@ -220,7 +242,9 @@ class _PlanStrip extends StatelessWidget {
         // 높이는 카드 내용(글씨 크기)에 맞춘다.
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 2),
+          clipBehavior: Clip.none,
+          // 카드가 떠오르고 그림자가 퍼질 자리를 위아래로 둔다.
+          padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 12),
           child: IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -233,10 +257,34 @@ class _PlanStrip extends StatelessWidget {
             ),
           ),
         ),
-        Divider(height: 32, color: palette.border),
+        const SizedBox(height: 28),
       ],
     );
   }
+}
+
+/// 묶음 머리글 오른쪽의 개수 알약.
+class _Count extends StatelessWidget {
+  const _Count(this.n);
+
+  final int n;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(99),
+      color: context.palette.ink.withValues(alpha: 0.06),
+    ),
+    child: Text(
+      '$n',
+      style: TextStyle(
+        fontSize: 12,
+        height: 1.3,
+        color: context.palette.ink.withValues(alpha: 0.6),
+      ),
+    ),
+  );
 }
 
 /// 모임들에 올라온 묵상: 최근 글쓴이, 정렬, 카드 목록.
@@ -272,55 +320,39 @@ class _Feed extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            SectionHead(
+              index: 2,
+              title: '묵상',
+              trailing: kHideReadEnabled
+                  ? ToggleChip(
+                      label: '읽음 제외',
+                      on: vm.hideRead,
+                      onTap: vm.toggleHideRead,
+                    )
+                  : null,
+            ),
             _RecentAuthors(
               visible: vm.settings.showAuthor,
               viewerId: me.id,
               staff: me.isStaff,
               authors: DevotionsViewModel.recentAuthors(all),
             ),
-            BleedBox(
-              padding: const EdgeInsets.only(top: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SortStrip(
-                    leading: kHideReadEnabled
-                        ? ToggleChip(
-                            label: '읽음 제외',
-                            on: vm.hideRead,
-                            onTap: vm.toggleHideRead,
-                          )
-                        : null,
-                    options: [
-                      for (final s in DevotionSort.values)
-                        PadOption(
-                          s.label,
-                          selected: vm.sort == s,
-                          onTap: () => vm.setSort(s),
-                        ),
-                    ],
-                  ),
-                  SortBody(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (items.isEmpty)
-                          EmptyHint(all.isEmpty ? '묵상 없음' : '검색 결과 없음')
-                        else
-                          for (final c in items)
-                            DevotionCard(
-                              content: c,
-                              me: me,
-                              settings: vm.settings,
-                              plan: plans[c.planId],
-                              affiliationNames: names,
-                            ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            if (items.isEmpty)
+              Gutter(
+                child: SoftEmpty(
+                  all.isEmpty ? '묵상 없음' : '검색 결과 없음',
+                  icon: AppIcons.bookOpen,
+                ),
+              )
+            else
+              for (final c in items)
+                DevotionCard(
+                  content: c,
+                  me: me,
+                  settings: vm.settings,
+                  plan: plans[c.planId],
+                  affiliationNames: names,
+                ),
           ],
         );
       },
@@ -363,89 +395,87 @@ class _RecentAuthors extends StatelessWidget {
     final shown = authors.take(maxShown).toList();
     final more = authors.length - shown.length;
     final count = shown.length + (more > 0 ? 1 : 0);
-    final text = TextStyle(color: palette.ink, fontSize: 14);
+    final text = TextStyle(color: palette.ink, fontSize: 13.5, height: 1.2);
     Widget ring(Widget child) => DecoratedBox(
       decoration: BoxDecoration(shape: BoxShape.circle, color: palette.surface),
       child: Padding(padding: const EdgeInsets.all(_ring), child: child),
     );
-    // 목록 카드와 같은 여백 · 모서리의 둥근 띠: 민트를 옅게 깐 면에 같은 색의 가는 테두리.
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final mint = Pastel.hue(2);
+    // 바탕 위의 옅은 단색 알약: 겹친 사진과 "7일간 묵상 N명".
     final gutter = textGutter(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Color.alphaBlend(
-            mint.withValues(alpha: dark ? 0.16 : 0.12),
-            palette.surface,
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 18),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.devotion.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(99),
           ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: mint.withValues(alpha: dark ? 0.35 : 0.3)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Text('7일간', style: text),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: (count - 1) * _step + size,
-                height: size,
-                child: Stack(
-                  children: [
-                    for (var i = 0; i < shown.length; i++)
-                      Positioned(
-                        left: i * _step,
-                        child: Tooltip(
-                          message:
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: (count - 1) * _step + size,
+                  height: size,
+                  child: Stack(
+                    children: [
+                      for (var i = 0; i < shown.length; i++)
+                        Positioned(
+                          left: i * _step,
+                          child: Tooltip(
+                            message:
+                                shown[i].hidesAuthorFrom(viewerId, staff: staff)
+                                ? anonymousName
+                                : shown[i].authorName,
+                            child: ring(
                               shown[i].hidesAuthorFrom(viewerId, staff: staff)
-                              ? anonymousName
-                              : shown[i].authorName,
-                          child: ring(
-                            shown[i].hidesAuthorFrom(viewerId, staff: staff)
-                                ? const AnonymousAvatar(radius: _radius)
-                                : ThumbnailAvatar(
-                                    name: shown[i].authorName,
-                                    url: shown[i].authorPhotoUrl,
-                                    radius: _radius,
-                                  ),
+                                  ? const AnonymousAvatar(radius: _radius)
+                                  : ThumbnailAvatar(
+                                      name: shown[i].authorName,
+                                      url: shown[i].authorPhotoUrl,
+                                      radius: _radius,
+                                    ),
+                            ),
                           ),
                         ),
-                      ),
-                    if (more > 0)
-                      Positioned(
-                        left: shown.length * _step,
-                        child: Tooltip(
-                          message: '이번 주 글쓴이 $more명 더',
-                          child: ring(
-                            CircleAvatar(
-                              radius: _radius,
-                              backgroundColor: mint.withValues(alpha: 0.35),
-                              child: Text(
-                                '+$more',
-                                style: TextStyle(
-                                  color: palette.ink,
-                                  fontSize: 11,
+                      if (more > 0)
+                        Positioned(
+                          left: shown.length * _step,
+                          child: Tooltip(
+                            message: '이번 주 글쓴이 $more명 더',
+                            child: ring(
+                              CircleAvatar(
+                                radius: _radius,
+                                backgroundColor: palette.ink.withValues(
+                                  alpha: 0.08,
+                                ),
+                                child: Text(
+                                  '+$more',
+                                  style: TextStyle(
+                                    color: palette.ink,
+                                    fontSize: 11,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  '의 사람들이 묵상했습니다',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text,
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    '7일간 묵상 ${authors.length}명',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -538,8 +568,8 @@ class DevotionCard extends StatelessWidget {
       gutter: gutter,
       fresh: showBar,
       tag: bubble,
-      // 말씀묵상은 주 포인트 색(인디고)으로 테두리 · 번짐을 둔다.
-      accent: palette.brand,
+      // 말씀묵상은 잔잔한 세이지색으로 테두리 · 번짐을 둔다.
+      accent: palette.devotion,
       // 개인 설정: 말씀묵상 카드 색.
       fill: AppScope.read(context).preferences
           .tintOf('bible')
@@ -548,11 +578,11 @@ class DevotionCard extends StatelessWidget {
       // 글쓴이의 사진. 글쓴이를 보이지 않는 교회 설정이면 사람 아이콘이다.
       leading: (d) => !showAuthor
           ? ColoredBox(
-              color: palette.brand.withValues(alpha: 0.12),
+              color: palette.devotion.withValues(alpha: 0.12),
               child: SizedBox(
                 width: d,
                 height: d,
-                child: Icon(AppIcons.user, color: palette.brand),
+                child: Icon(AppIcons.user, color: palette.devotion),
               ),
             )
           : hidden
@@ -568,52 +598,51 @@ class DevotionCard extends StatelessWidget {
                 radius: d / 2,
               ),
             ),
-      // 글쓴이 이름은 사진 옆 위 줄에, 구절(창세기 1장 1절)은 그 아래 카드 너비 그대로. 굵은 글씨는 쓰지 않는다.
-      // 구절 앞에는 펼친 책 표시, 말씀이 여러 벌이면 아래에 "외 N" 알약.
       name: showAuthor ? c.authorLabel(me.id, staff: me.isStaff) : '',
+      // 작은 머리글(책 이름) 아래에 장 · 절을 크게 보인다.
+      // 읽을 수 없는 구절 제목은 머리글 없이 통째로 제목에 둔다.
+      kicker: split == null
+          ? null
+          : Text(
+              split.$1,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: grid ? 12 : 13,
+                letterSpacing: 1.2,
+                height: 1.3,
+                color: palette.devotion,
+              ),
+            ),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(top: grid ? 3 : 4),
-                child: Icon(
-                  AppIcons.bookOpen,
-                  size: grid ? 15 : 17,
-                  color: palette.brand,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  split == null ? c.title : '${split.$1} ${split.$2}',
-                  // 중보기도 제목(PrayerTile)과 같은 줄 수 · 크기 · 굵기.
-                  maxLines: grid ? 5 : 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: grid ? 15 : 17,
-                    fontWeight: FontWeight.w400,
-                    height: 1.4,
-                    color: palette.ink,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            // 성경을 인용하지 않은 글은 묵상 첫 줄이 제목 자리에 온다.
+            split == null ? c.headline : split.$2,
+            maxLines: split == null ? (grid ? 5 : 3) : 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: split == null ? (grid ? 15.5 : 19) : (grid ? 17 : 21),
+              fontWeight: FontWeight.w400,
+              height: 1.25,
+              letterSpacing: split == null ? -0.3 : -0.7,
+              color: palette.ink,
+            ),
           ),
+          // 묵상 모임 이름 · 칸, 말씀이 여러 벌이면 "외 N".
           if (more.isNotEmpty || plan != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: 10),
               child: Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: [
                   if (plan != null)
                     CardTag(
-                      '${plan.title} · ${c.day + 1}일차',
-                      color: palette.accent,
+                      [plan.title, ?plan.postItemName(c.day)].join(' · '),
+                      color: palette.devotion,
                     ),
                   if (more.isNotEmpty) CardTag(more),
                 ],
@@ -637,51 +666,6 @@ class DevotionCard extends StatelessWidget {
               ),
             )
           : stats(),
-    );
-  }
-}
-
-/// 말씀묵상 검색 필드: 탭 설명 위에 놓인다.
-class _SearchField extends StatefulWidget {
-  const _SearchField({required this.vm});
-
-  final DevotionsViewModel vm;
-
-  @override
-  State<_SearchField> createState() => _SearchFieldState();
-}
-
-class _SearchFieldState extends State<_SearchField> {
-  late final _search = TextEditingController(text: widget.vm.query);
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final vm = widget.vm;
-    return PadSearchField(
-      child: TextField(
-        controller: _search,
-        onChanged: vm.setQuery,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: '말씀묵상 내용을 입력하세요',
-          isDense: true,
-          suffixIcon: vm.query.isEmpty
-              ? const Icon(AppIcons.magnifyingGlass, size: 18)
-              : IconButton(
-                  icon: const Icon(AppIcons.x, size: 18),
-                  onPressed: () {
-                    _search.clear();
-                    vm.setQuery('');
-                  },
-                ),
-        ),
-      ),
     );
   }
 }

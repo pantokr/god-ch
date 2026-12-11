@@ -94,8 +94,8 @@ class _Passage {
   final TextEditingController verseField;
   final TextEditingController meditation;
 
+  /// 묵상만 채우면 된다: 성경 인용은 기본이지만 없이 써도 된다.
   bool get complete =>
-      verseText.isNotEmpty &&
       meditation.text.trim().length >= ChurchContent.minMeditation;
 
   DevotionPassage toPassage() => DevotionPassage(
@@ -144,6 +144,13 @@ class _FormState extends State<_Form> {
       p.verseText = pick.body;
     });
   }
+
+  /// 불러온 구절을 빼고 성경 인용 없이 쓴다.
+  void _clearVerse(_Passage p) => setState(() {
+    p.verse = '';
+    p.verseField.text = '';
+    p.verseText = '';
+  });
 
   /// 불러온 성경 본문을 읽어 본다: 제목 없이 말씀 종이 위에 구절과 본문이 크게 보인다.
   void _viewVerse(_Passage p) => showAppDialog<void>(
@@ -237,11 +244,24 @@ class _FormState extends State<_Form> {
                       controller: p.verseField,
                       readOnly: true,
                       decoration: InputDecoration(
-                        suffixIcon: TextButton(
-                          onPressed: p.verseText.isEmpty
-                              ? null
-                              : () => _viewVerse(p),
-                          child: const Text('읽기'),
+                        hintText: '인용 없음',
+                        // 불러온 구절은 읽어 보거나 빼서 인용 없이 쓸 수 있다.
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextButton(
+                              onPressed: p.verseText.isEmpty
+                                  ? null
+                                  : () => _viewVerse(p),
+                              child: const Text('읽기'),
+                            ),
+                            if (p.verseText.isNotEmpty)
+                              IconButton(
+                                tooltip: '인용 빼기',
+                                onPressed: () => _clearVerse(p),
+                                icon: const Icon(AppIcons.x, size: 16),
+                              ),
+                          ],
                         ),
                       ),
                     ),

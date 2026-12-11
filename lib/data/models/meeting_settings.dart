@@ -32,7 +32,7 @@ class MeetingSettings {
   /// 조회수를 보여 주는가. 끄면 숫자만 감추고 기록은 계속 쌓는다.
   final bool showViews;
 
-  /// 모임 일정 화면의 검색 필드 아래에 공지사항을 보여 주는가. 끄면 공지는 남아 있고 화면에만 안 보인다.
+  /// 홈 맨 위에 공지사항을 보여 주는가. 끄면 공지는 남아 있고 화면에만 안 보인다.
   final bool showNotices;
 
   MeetingSettings copyWith({

@@ -34,7 +34,7 @@ class ActivityLogPage extends StatelessWidget {
             children: [
               AppSearchField(
                 inset: true,
-                hint: '이름, 종류, 교회 검색',
+                hint: '이름, 종류, 교회로 검색하세요',
                 onChanged: vm.setQuery,
               ),
               const SizedBox(height: 12),

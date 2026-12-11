@@ -21,7 +21,7 @@ import '../view_model/notice_view_models.dart';
 import 'meeting_format.dart';
 
 /// 공지사항 관리 (왼쪽 메뉴, 일정 관리 권한이 전체인 사람): 공지 목록과 작성 · 수정 · 삭제.
-/// 공지는 모임 일정 화면의 검색 필드 아래에 최신순으로 보인다 (모임 일정 설정의 공지 표시가 켜져 있을 때).
+/// 공지는 홈 맨 위에 최신순으로 보인다 (모임 일정 설정의 공지 표시가 켜져 있을 때).
 class NoticeManagePage extends StatelessWidget {
   const NoticeManagePage({super.key, required this.me});
 

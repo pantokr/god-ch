@@ -24,10 +24,13 @@ import '../view_model/devotion_plan_view_model.dart';
 import 'bible_page.dart' show DevotionCard;
 import 'devotion_form.dart';
 import 'devotion_plan_form.dart';
+import 'plan_compose_page.dart';
 import 'plan_widgets.dart';
+import 'devotion_tone.dart';
 
 /// 주소 `/churches/:cid/devotion-plan/:id`: 묵상 모임 상세.
-/// 모임 정보와 참여, 내 진척(둥근 퍼센트 · 날마다 한 칸 · 책별 막대), 고른 날의 읽기와 묵상, 참여자 진척, 모임의 묵상 글.
+/// 모임 정보와 참여, 내 진척(둥근 퍼센트 · 칸마다 하나 · 책별 막대), 고른 칸의 읽기와 묵상, 참여자 진척, 모임의 묵상 글.
+/// 내용 구성 전에는 커리큘럼 없이 묵상 글만 올린다.
 class DevotionPlanPage extends StatelessWidget {
   const DevotionPlanPage({super.key, required this.me, required this.id});
 
@@ -76,6 +79,11 @@ class DevotionPlanPage extends StatelessWidget {
                       showDevotionPlanForm(context, me: me, initial: p),
                 ),
                 TextButton.icon(
+                  icon: const Icon(AppIcons.listView, size: 18),
+                  label: const Text('내용 구성'),
+                  onPressed: () => _compose(context, vm, p),
+                ),
+                TextButton.icon(
                   style: TrashIcon.textStyle(context),
                   icon: const TrashIcon(),
                   label: const Text('삭제'),
@@ -83,20 +91,33 @@ class DevotionPlanPage extends StatelessWidget {
                 ),
               ],
             ],
-            child: StreamBuilder<List<DevotionProgress>>(
-              stream: vm.progress,
-              builder: (context, prog) {
-                final all = prog.data ?? const <DevotionProgress>[];
-                final mine =
-                    all.where((x) => x.uid == me.id).firstOrNull?.done ??
-                    const <int>{};
-                return _Body(vm: vm, plan: p, progress: all, myDone: mine);
-              },
+            child: _Body(
+              vm: vm,
+              plan: p,
+              progress: vm.progress,
+              myDone:
+                  vm.progress.where((x) => x.uid == me.id).firstOrNull?.done ??
+                  const <int>{},
             ),
           );
         },
       ),
     );
+  }
+
+  Future<void> _compose(
+    BuildContext context,
+    DevotionPlanViewModel vm,
+    DevotionPlan p,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showPlanCompose(
+      context,
+      churchId: me.churchId,
+      plan: p,
+      locked: vm.locked,
+    );
+    if (ok == true) showToastOn(messenger, '저장되었습니다');
   }
 
   Future<void> _delete(
@@ -138,8 +159,9 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = plan;
-    final today = p.dayAt(DateTime.now());
-    final selected = vm.selected ?? today.clamp(0, p.days - 1);
+    final selected = p.composing
+        ? 0
+        : vm.selected ?? (p.current ?? 0).clamp(0, p.count - 1);
     final joined = p.joinedBy(me.id);
     return StreamBuilder<List<Affiliation>>(
       stream: vm.affiliations,
@@ -155,39 +177,48 @@ class _Body extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _InfoCard(vm: vm, plan: p, names: names),
-                if (joined || myDone.isNotEmpty) ...[
+                if (p.composing) ...[
                   const SizedBox(height: 12),
-                  _MyProgressCard(plan: p, done: myDone),
-                ],
-                const SizedBox(height: 12),
-                _Card(
-                  icon: AppIcons.calendarCheck,
-                  label: '읽기표',
-                  child: DayGrid(
-                    plan: p,
-                    done: myDone,
-                    selected: selected,
-                    onSelect: vm.select,
+                  const _Card(
+                    icon: AppIcons.calendarCheck,
+                    label: '커리큘럼',
+                    child: EmptyHint('구성 전'),
                   ),
-                ),
-                const SizedBox(height: 12),
-                _DayCard(
-                  vm: vm,
-                  plan: p,
-                  day: selected,
-                  joined: joined,
-                  posts: [
-                    for (final c in posts)
-                      if (c.day == selected) c,
+                ] else ...[
+                  if (joined || myDone.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _MyProgressCard(plan: p, done: myDone),
                   ],
-                  mineDone: myDone.contains(selected),
-                ),
-                const SizedBox(height: 12),
-                _Card(
-                  icon: AppIcons.bookOpen,
-                  label: '책별 진척',
-                  child: BookProgressList(plan: p, done: myDone),
-                ),
+                  const SizedBox(height: 12),
+                  _Card(
+                    icon: AppIcons.calendarCheck,
+                    label: '커리큘럼',
+                    child: DayGrid(
+                      plan: p,
+                      done: myDone,
+                      selected: selected,
+                      onSelect: vm.select,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DayCard(
+                    vm: vm,
+                    plan: p,
+                    day: selected,
+                    joined: joined,
+                    posts: [
+                      for (final c in posts)
+                        if (c.day == selected) c,
+                    ],
+                    mineDone: myDone.contains(selected),
+                  ),
+                  const SizedBox(height: 12),
+                  _Card(
+                    icon: AppIcons.bookOpen,
+                    label: '책별 진척',
+                    child: BookProgressList(plan: p, done: myDone),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 _ParticipantsCard(plan: p, progress: progress, me: me),
                 const SizedBox(height: 12),
@@ -195,6 +226,16 @@ class _Body extends StatelessWidget {
                   icon: AppIcons.sparkles,
                   label: '묵상 ${posts.length}',
                   padded: false,
+                  // 구성 전에는 칸 없이 쓴다.
+                  trailing: joined && p.composing
+                      ? TextButton.icon(
+                          onPressed: vm.busy
+                              ? null
+                              : () => writeDevotion(context, vm, p, -1),
+                          icon: const Icon(AppIcons.pencilSimple, size: 16),
+                          label: const Text('묵상 쓰기'),
+                        )
+                      : null,
                   child: posts.isEmpty
                       ? const Padding(
                           padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -253,7 +294,7 @@ class _Card extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Row(
                 children: [
-                  Icon(icon, size: 18, color: palette.accent),
+                  Icon(icon, size: 18, color: palette.devotion),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -312,6 +353,14 @@ class _InfoCard extends StatelessWidget {
             const SizedBox(height: 6),
             Row(
               children: [
+                Icon(AppIcons.listView, size: 15, color: palette.muted),
+                const SizedBox(width: 6),
+                Expanded(child: Text(p.typeLabel, style: muted)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
                 Icon(AppIcons.users, size: 15, color: palette.muted),
                 const SizedBox(width: 6),
                 Expanded(
@@ -335,10 +384,9 @@ class _InfoCard extends StatelessWidget {
                       child: const Text('참여 취소'),
                     )
                   : FilledButton(
-                      onPressed: vm.busy || p.ended
-                          ? null
-                          : () => vm.setJoined(p, true),
-                      child: Text(p.ended ? '종료' : '참여'),
+                      // 분량이 끝나도 칸이 더해질 수 있어 참여는 늘 열려 있다.
+                      onPressed: vm.busy ? null : () => vm.setJoined(p, true),
+                      child: const Text('참여'),
                     ),
             ),
           ],
@@ -369,8 +417,8 @@ class _MyProgressCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final p = plan;
-    final filled = done.where((d) => d < p.days).length;
-    final today = p.dayAt(DateTime.now()).clamp(-1, p.days - 1);
+    final filled = done.where((d) => d < p.count).length;
+    final today = (p.current ?? -1).clamp(-1, p.count - 1);
     final behind = [
       for (var d = 0; d <= today; d++)
         if (!done.contains(d)) d,
@@ -378,7 +426,7 @@ class _MyProgressCard extends StatelessWidget {
     Widget stat(String value, String label, IconData icon) => Expanded(
       child: Column(
         children: [
-          Icon(icon, size: 18, color: palette.accent),
+          Icon(icon, size: 18, color: palette.devotion),
           const SizedBox(height: 4),
           Text(
             value,
@@ -399,14 +447,17 @@ class _MyProgressCard extends StatelessWidget {
         child: Row(
           children: [
             ProgressRing(
-              value: DevotionProgress(uid: '', done: done).ratio(p.days),
-              caption: '$filled/${p.days}일',
+              value: DevotionProgress(uid: '', done: done).ratio(p.count),
+              caption: '$filled/${p.count}',
               size: 104,
             ),
             const SizedBox(width: 16),
             stat('$filled', '완료', AppIcons.checkCircle),
-            stat('${planStreak(p, done)}', '연속', AppIcons.flame),
-            stat('$behind', '밀림', AppIcons.calendarBlank),
+            if (p.scheduled) ...[
+              stat('${planStreak(p, done)}', '연속', AppIcons.flame),
+              stat('$behind', '밀림', AppIcons.calendarBlank),
+            ] else
+              stat('${p.count - filled}', '남음', AppIcons.calendarBlank),
           ],
         ),
       ),
@@ -436,14 +487,17 @@ class _DayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final p = plan;
-    final today = p.dayAt(DateTime.now());
-    final future = day > today;
+    final future = p.isFuture(day);
     return _Card(
       icon: AppIcons.bookOpen,
-      label: '${day + 1}일차 · ${fmtDate(p.dateOf(day))}',
+      label: !p.scheduled
+          ? p.itemName(day)
+          : p.unit == PlanUnit.week
+          ? '${p.itemName(day)} · ${fmtDate(p.dateOf(day))} ~ ${fmtDate(p.lastDateOf(day))}'
+          : '${p.itemName(day)} · ${fmtDate(p.dateOf(day))}',
       padded: false,
       trailing: mineDone
-          ? Icon(AppIcons.checkCircleFill, size: 20, color: palette.brand)
+          ? Icon(AppIcons.checkCircleFill, size: 20, color: palette.devotion)
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -460,7 +514,9 @@ class _DayCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: FilledButton.icon(
-                onPressed: future || vm.busy ? null : () => _write(context),
+                onPressed: future || vm.busy
+                    ? null
+                    : () => writeDevotion(context, vm, p, day),
                 icon: const Icon(AppIcons.pencilSimple, size: 16),
                 label: Text(future ? '예정' : '묵상 쓰기'),
               ),
@@ -485,29 +541,38 @@ class _DayCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Future<void> _write(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final result = await showDevotionForm(
-      context,
-      churchId: vm.churchId,
-      heading: '${plan.title} · ${day + 1}일차 · ${plan.labelOf(day)}',
-      initialVerse: plan.firstVerseOf(day),
-    );
-    if (result == null) return;
-    final ok = await vm.post(
-      day: day,
-      title: result.title,
-      body: result.body,
-      meditation: result.meditation,
-      extras: result.extras,
-      authorHidden: result.authorHidden,
-    );
-    if (ok) {
-      showToastOn(messenger, '${day + 1}일차 완료');
-    } else if (vm.error != null) {
-      showToastOn(messenger, vm.error!);
-    }
+/// [day]번째 칸(-1이면 칸 없이)의 묵상을 쓰고 올린다.
+Future<void> writeDevotion(
+  BuildContext context,
+  DevotionPlanViewModel vm,
+  DevotionPlan plan,
+  int day,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final item = day < 0 ? null : plan.itemName(day);
+  final result = await showDevotionForm(
+    context,
+    churchId: vm.churchId,
+    heading: item == null
+        ? plan.title
+        : '${plan.title} · $item · ${plan.labelOf(day)}',
+    initialVerse: day < 0 ? '' : plan.firstVerseOf(day),
+  );
+  if (result == null) return;
+  final ok = await vm.post(
+    day: day,
+    title: result.title,
+    body: result.body,
+    meditation: result.meditation,
+    extras: result.extras,
+    authorHidden: result.authorHidden,
+  );
+  if (ok) {
+    showToastOn(messenger, item == null ? '올렸습니다' : '$item 완료');
+  } else if (vm.error != null) {
+    showToastOn(messenger, vm.error!);
   }
 }
 
@@ -531,7 +596,7 @@ class _ParticipantsCard extends StatelessWidget {
     final rows = [
       for (final uid in {...plan.participantIds, ...byUid.keys})
         byUid[uid] ?? DevotionProgress(uid: uid),
-    ]..sort((a, b) => b.ratio(plan.days).compareTo(a.ratio(plan.days)));
+    ]..sort((a, b) => b.ratio(plan.count).compareTo(a.ratio(plan.count)));
     return _Card(
       icon: AppIcons.users,
       label: '참여자 ${plan.participantIds.length}',
@@ -549,7 +614,7 @@ class _ParticipantsCard extends StatelessWidget {
                           child: Text(
                             '${i + 1}',
                             style: TextStyle(
-                              color: i < 3 ? palette.accent : palette.muted,
+                              color: i < 3 ? palette.devotion : palette.muted,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -579,12 +644,16 @@ class _ParticipantsCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        Expanded(child: ProgressBar(x.ratio(plan.days))),
+                        Expanded(
+                          child: plan.composing
+                              ? const SizedBox.shrink()
+                              : ProgressBar(x.ratio(plan.count)),
+                        ),
                         const SizedBox(width: 10),
                         SizedBox(
                           width: 40,
                           child: Text(
-                            '${(x.ratio(plan.days) * 100).round()}%',
+                            '${(x.ratio(plan.count) * 100).round()}%',
                             textAlign: TextAlign.right,
                             style: TextStyle(
                               color: palette.muted,

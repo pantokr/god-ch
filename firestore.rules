@@ -213,7 +213,8 @@ service cloud.firestore {
     }
     // 말씀묵상 글 한 건의 형식 검사.
     function contentValid(d) {
-      return d.title is string && d.title.size() > 0 && d.title.size() <= 100
+      // 구절 이름(title) · 말씀(body)은 성경을 인용하지 않은 글이면 비어 있다. 묵상(meditation)은 반드시 있다.
+      return d.title is string && d.title.size() <= 100
         && d.body is string && d.body.size() <= 5000
         && d.get('meditation', '') is string
         && d.get('meditation', '').size() >= 10 && d.get('meditation', '').size() <= 5000
@@ -227,14 +228,16 @@ service cloud.firestore {
         && d.get('description', '') is string && d.get('description', '').size() <= 500
         && d.affiliationIds is list && d.affiliationIds.size() >= 1 && d.affiliationIds.size() <= 20
         && d.startDate is timestamp
-        && d.readings is list && d.readings.size() >= 1 && d.readings.size() <= 1200;
+        // 기간 형태와 진행(PlanUnit, 필드 unit)과 칸들. 칸은 만들 때 비어 있고 내용 구성에서 채운다.
+        && d.get('unit', 'day') in ['day', 'week', 'book']
+        && d.readings is list && d.readings.size() <= 1200;
     }
-    // 이 묵상 모임에 [day]번째 날 글을 쓸 수 있는가: 지우지 않은 모임의 참여자이고, 읽기표 안의 날이다.
+    // 이 묵상 모임에 [day]번째 칸 글을 쓸 수 있는가: 지우지 않은 모임의 참여자이고, 커리큘럼 안의 칸이거나 칸 없는 글(-1)이다.
     function planWritable(cid, pid, day) {
       let p = get(/databases/$(database)/documents/churches/$(cid)/devotionPlans/$(pid)).data;
       return p.get('deleted', false) == false
         && request.auth.uid in p.get('participantIds', [])
-        && day < p.readings.size();
+        && (day == -1 || day < p.readings.size());
     }
     // 목록(좋아요 · 참여자)에서 바뀐 사람이 나 하나뿐인가: 더하거나 빼는 것이 내 uid뿐이다.
     // 같은 uid를 여러 번 넣어 정원 · 좋아요 수를 부풀리지 못하게, 결과 목록에는 중복이 없어야 한다.
@@ -291,7 +294,7 @@ service cloud.firestore {
     // 내 알림: 본인만 읽고 읽음 처리·삭제한다. 알림은 앱 운영자(교회 생성 요청 거절), 교회 운영자(추방), 모임 신청자(모임장에게)가 만든다.
     match /users/{userId}/notifications/{notificationId} {
       allow read: if signedIn() && request.auth.uid == userId;
-      allow create: if request.resource.data.keys().hasOnly(['type', 'title', 'body', 'read', 'createdAt', 'churchId', 'meetingId', 'postKind', 'postId'])
+      allow create: if request.resource.data.keys().hasOnly(['type', 'title', 'body', 'read', 'createdAt', 'churchId', 'meetingId', 'postKind', 'postId', 'reaction'])
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
         && request.resource.data.body is string && request.resource.data.body.size() <= 500
@@ -322,17 +325,21 @@ service cloud.firestore {
               && request.auth.uid != userId
               && meetingDecisionOk(userId, request.resource.data.churchId, request.resource.data.meetingId,
                    request.resource.data.type == 'meetingApproved'))
-          // 교인: 글쓴이(기도제목 작성자 · 말씀묵상 작성자 · 모임장)에게 댓글 · 좋아요가 달렸음을 알린다 (댓글 · 좋아요와 같은 묶음 쓰기).
+          // 교인: 글쓴이(기도제목 작성자 · 말씀묵상 작성자 · 모임장)에게 댓글 · 반응이 달렸음을 알린다 (댓글 · 반응과 같은 묶음 쓰기).
+          // 반응 알림의 reaction은 어떤 반응인지(중보기도 반응 종류 · 좋아요 like)만 담는다 (reaction.dart와 같다).
           || (request.resource.data.type in ['postComment', 'postLike']
               && request.resource.data.churchId is string
               && request.resource.data.postKind in ['prayer', 'devotion', 'meeting']
               && request.resource.data.postId is string
               // 알림 문구는 앱이 쓰는 틀("댓글 · 제목" / "OO님이 댓글을 남겼어요.")만 쓸 수 있다 (임의의 글을 남의 알림함에 보내지 못한다).
+              // 반응 알림은 새 틀("반응 · 제목" / "OO님이 반응을 남겼어요.")과 이전 앱의 틀(좋아요)을 함께 받는다.
               && (request.resource.data.type == 'postComment'
                   ? (request.resource.data.title.matches('(?s)댓글 · .{0,31}')
-                      && request.resource.data.body.matches('(?s).{1,100}님이 댓글을 남겼어요[.]'))
-                  : (request.resource.data.title.matches('(?s)좋아요 · .{0,31}')
-                      && request.resource.data.body.matches('(?s).{1,100}님이 좋아해요[.]')))
+                      && request.resource.data.body.matches('(?s).{1,100}님이 댓글을 남겼어요[.]')
+                      && !('reaction' in request.resource.data))
+                  : (request.resource.data.title.matches('(?s)(반응|좋아요) · .{0,31}')
+                      && request.resource.data.body.matches('(?s).{1,100}님이 (반응을 남겼어요|좋아해요)[.]')
+                      && request.resource.data.get('reaction', 'like') in ['like', 'pray', 'love', 'cheer']))
               && request.auth.uid != userId
               && isActive(request.resource.data.churchId)
               && postAuthor(request.resource.data.churchId, request.resource.data.postKind, request.resource.data.postId) == userId)
@@ -1287,12 +1294,12 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // ---- 말씀묵상 모임: 읽기표가 있는 묵상 커리큘럼. 묵상 모임 관리 권한이 있는 사람이 만들고, 공개 소속의 교인이 참여한다 ----
+      // ---- 말씀묵상 모임: 묵상 모임 관리 권한이 있는 사람이 만들고 커리큘럼(내용 구성)을 넣는다. 공개 소속의 교인이 참여한다 ----
       // 글자 수 · 개수 제한은 lib/data/models/devotion_plan.dart의 DevotionPlan과 같다.
       match /devotionPlans/{planId} {
         allow read: if isActive(churchId) || isPlatformAdmin();
         allow create: if can(churchId, 'devotion.plan')
-          && request.resource.data.keys().hasOnly(['title', 'description', 'affiliationIds', 'startDate', 'readings',
+          && request.resource.data.keys().hasOnly(['title', 'description', 'affiliationIds', 'unit', 'startDate', 'readings',
                'participantIds', 'createdBy', 'creatorName', 'deleted', 'createdAt'])
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.participantIds == [request.auth.uid]
@@ -1303,8 +1310,12 @@ service cloud.firestore {
           && (isStaff(churchId)
               || request.resource.data.affiliationIds.toSet().difference(get(memberPath(churchId)).data.get('affiliationIds', []).toSet()).size() == 0);
         allow update: if resource.data.get('deleted', false) == false && (
-          // 내용 고치기: 만든 사람(권한이 있을 때) 또는 범위가 전체인 사람.
+          // 정보 고치기 · 내용 구성: 만든 사람(권한이 있을 때) 또는 범위가 전체인 사람.
+          // 기간 형태와 진행(unit)은 고치지 못한다 (목록에 없다).
+          // 시작일은 아직 시작하지 않은 모임에서 앞으로의 날로만 옮긴다.
           (changed().hasOnly(['title', 'description', 'affiliationIds', 'startDate', 'readings', 'updatedAt'])
+            && (!('startDate' in changed())
+                || (resource.data.startDate > request.time && request.resource.data.startDate > request.time))
             && planValid(request.resource.data)
             && (resource.data.createdBy == request.auth.uid
                 ? can(churchId, 'devotion.plan')
@@ -1355,9 +1366,9 @@ service cloud.firestore {
           // 작성자 비공개는 교회가 허용했을 때만 쓸 수 있다.
           && request.resource.data.get('authorHidden', false) is bool
           && (!request.resource.data.get('authorHidden', false) || devotionFlag(churchId, 'allowAnonymous', false))
-          // 참여 중인 묵상 모임의 읽기표 안의 날에만 쓴다.
+          // 참여 중인 묵상 모임의 커리큘럼 안의 칸에 쓴다 (구성 전이거나 칸 없는 글은 -1).
           && request.resource.data.planId is string
-          && request.resource.data.day is int && request.resource.data.day >= 0
+          && request.resource.data.day is int && request.resource.data.day >= -1
           && planWritable(churchId, request.resource.data.planId, request.resource.data.day)
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.get('authorName', '') is string

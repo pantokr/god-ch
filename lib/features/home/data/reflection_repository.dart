@@ -8,6 +8,7 @@ import '../../../data/shared_stream.dart';
 import '../../../core/app_exception.dart';
 import '../../../data/firestore_codec.dart';
 import '../../../data/firestore_paths.dart';
+import '../../../data/models/church_content.dart';
 import '../../../data/models/devotion_reflection.dart';
 import '../../../data/models/my_comment.dart';
 import '../../auth/data/auth_repository.dart';
@@ -137,7 +138,10 @@ class ReflectionRepository {
       churchId: churchId,
       kind: ActivityNotice.devotion,
       postId: devotionId,
-      postTitle: post.data()?['title'] as String? ?? '',
+      postTitle: ChurchContent.headlineOf(
+        post.data()?['title'] as String? ?? '',
+        post.data()?['meditation'] as String? ?? '',
+      ),
       actorName: authorName,
       comment: true,
     );
@@ -186,7 +190,14 @@ class ReflectionRepository {
         titles.putIfAbsent(ref.path, () async {
           try {
             final d = await ref.get();
-            final v = d.data()?[field] as String? ?? '';
+            var v = d.data()?[field] as String? ?? '';
+            // 성경을 인용하지 않은 묵상 글은 묵상 첫 줄로 부른다.
+            if (field == 'title') {
+              v = ChurchContent.headlineOf(
+                v,
+                d.data()?['meditation'] as String? ?? '',
+              );
+            }
             return v.length > 40 ? '${v.substring(0, 40)}…' : v;
           } catch (_) {
             return '';

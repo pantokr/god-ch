@@ -48,7 +48,7 @@ class _ChurchMembersTabState extends State<ChurchMembersTab> {
             children: [
               AppSearchField(
                 inset: true,
-                hint: '이름, 아이디, 전화번호 검색',
+                hint: '이름, 아이디, 전화번호로 검색하세요',
                 onChanged: vm.setQuery,
               ),
               const SizedBox(height: 12),

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:god_ch/data/models/prayer.dart';
+import 'package:god_ch/data/models/reaction.dart';
+import 'package:god_ch/features/notifications/data/activity_notice.dart';
 
 /// 규칙 점검에서 막은 구멍이 되살아나지 않게 `firestore.rules`의 핵심 조건을 확인한다.
 void main() {
@@ -157,12 +159,23 @@ void main() {
     );
   });
 
-  test('댓글 · 좋아요 알림은 앱이 쓰는 문구 틀만 허용한다', () {
+  test('댓글 · 반응 알림은 앱이 쓰는 문구 틀만 허용한다', () {
     final block = after("type in ['postComment', 'postLike']", length: 1500);
     expect(block, contains("title.matches('(?s)댓글 · .{0,31}')"));
-    expect(block, contains("title.matches('(?s)좋아요 · .{0,31}')"));
+    expect(block, contains("title.matches('(?s)(반응|좋아요) · .{0,31}')"));
     expect(block, contains('님이 댓글을 남겼어요[.]'));
-    expect(block, contains('님이 좋아해요[.]'));
+    expect(block, contains('님이 (반응을 남겼어요|좋아해요)[.]'));
+  });
+
+  test('반응 알림의 반응 종류는 reaction.dart와 좋아요(like)만 허용한다', () {
+    final block = after("type in ['postComment', 'postLike']", length: 1500);
+    final ids = [ActivityNotice.like, for (final r in reactionTypes) r.id];
+    expect(
+      block,
+      contains(
+        "get('reaction', 'like') in [${ids.map((i) => "'$i'").join(', ')}]",
+      ),
+    );
   });
 
   test('앱이 만드는 알림 문구는 규칙의 틀에 맞는다', () {
@@ -172,14 +185,14 @@ void main() {
     final long = '가' * 30;
     expect(full('댓글 · .{0,31}', '댓글 · $long…'), isTrue);
     expect(full('댓글 · .{0,31}', '댓글 · '), isTrue);
-    expect(full('좋아요 · .{0,31}', '좋아요 · 요 3:16'), isTrue);
+    expect(full('(반응|좋아요) · .{0,31}', '반응 · 요 3:16'), isTrue);
+    expect(full('(반응|좋아요) · .{0,31}', '좋아요 · 요 3:16'), isTrue);
     expect(full('.{1,100}님이 댓글을 남겼어요[.]', '김성도님이 댓글을 남겼어요.'), isTrue);
-    expect(full('.{1,100}님이 좋아해요[.]', '누군가님이 좋아해요.'), isTrue);
+    const like = '.{1,100}님이 (반응을 남겼어요|좋아해요)[.]';
+    expect(full(like, '누군가님이 반응을 남겼어요.'), isTrue);
+    expect(full(like, '누군가님이 좋아해요.'), isTrue);
     // 임의 문구는 거부된다.
-    expect(
-      full('.{1,100}님이 좋아해요[.]', '지금 http://evil.example 로 로그인하세요'),
-      isFalse,
-    );
+    expect(full(like, '지금 http://evil.example 로 로그인하세요'), isFalse);
   });
 
   test('규칙 파일에는 BOM이 없다', () {

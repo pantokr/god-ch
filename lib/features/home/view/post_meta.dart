@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../app/app_scope.dart';
 import '../../../core/icons.dart';
 import '../../../core/theme.dart';
+import '../../../core/widgets/affiliation_bubble.dart';
+import '../../../core/widgets/casual_card.dart' show NameWithTag;
 import '../../../core/widgets/private_mark.dart';
 import '../../../core/widgets/role_chips.dart';
 import '../../../data/models/affiliation.dart';
@@ -121,17 +123,33 @@ class _PostMetaState extends State<PostMeta> {
     return StreamBuilder<List<Affiliation>>(
       stream: ids.isEmpty ? null : _affiliations,
       builder: (context, snap) {
-        final name = ids.isEmpty
-            ? '전체'
-            : [
-                for (final a in snap.data ?? const <Affiliation>[])
-                  if (ids.contains(a.id)) a.name,
-              ].join(', ');
+        final names = [
+          for (final a in snap.data ?? const <Affiliation>[])
+            if (ids.contains(a.id)) a.name,
+        ];
+        final name = ids.isEmpty ? '전체' : names.join(', ');
+        // 소속 하나에 올린 글(중보기도)은 작성자 이름 바로 옆에 소속 말풍선을 붙인다 (목록 카드와 같은 모양).
+        // 그때는 공개 범위 줄을 따로 두지 않는다.
+        final byName =
+            widget.author != null &&
+            widget.showScope &&
+            widget.affiliationIds == null &&
+            widget.affiliationId != null &&
+            name.isNotEmpty;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (widget.author != null)
-              item(AppIcons.user, '작성자', widget.author!),
+              item(
+                AppIcons.user,
+                '작성자',
+                byName
+                    ? NameWithTag(
+                        name: widget.author,
+                        tag: AffiliationBubble([name]),
+                      )
+                    : widget.author!,
+              ),
             if (widget.date.isNotEmpty)
               item(AppIcons.calendarDays, '작성일', widget.date),
             if (widget.views != null)
@@ -146,16 +164,10 @@ class _PostMetaState extends State<PostMeta> {
               ),
             if (widget.showScope && widget.affiliationIds != null)
               // 모임 일정: 공개 범위를 소속 칩으로 보이고 차례로 떠오르게 한다.
-              item(
-                AppIcons.usersThree,
-                '공개 범위',
-                AffiliationChips([
-                  for (final a in snap.data ?? const <Affiliation>[])
-                    if (ids.contains(a.id)) a.name,
-                ]),
-              )
-            else if (widget.showScope && name.isNotEmpty)
-              item(AppIcons.usersThree, '공개 범위', name),
+              item(AppIcons.usersThree, '공개 범위', AffiliationChips(names))
+            else if (widget.showScope && name.isNotEmpty && !byName)
+              // 소속 표시는 어디서나 같은 소속 칩이다 (전체 공개도 같은 모양).
+              item(AppIcons.usersThree, '공개 범위', AffiliationChips(names)),
           ],
         );
       },

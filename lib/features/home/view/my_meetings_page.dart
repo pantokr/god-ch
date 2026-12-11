@@ -258,7 +258,7 @@ class _AllMeetingsSearchState extends State<_AllMeetingsSearch> {
         onChanged: vm.setQuery,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          hintText: '제목 · 작성자 검색',
+          hintText: '제목이나 작성자로 검색하세요',
           isDense: true,
           suffixIcon: vm.query.isEmpty
               ? const Icon(AppIcons.magnifyingGlass, size: 18)

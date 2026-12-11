@@ -74,3 +74,43 @@ class _Shared<T> {
     _onDispose();
   }
 }
+
+/// ViewModel이 가진 스트림을 여러 곳이 듣게 한다: 처음 들을 때 원본을 한 번 구독해 [close]까지 유지하고,
+/// 새로 듣는 쪽(화면 틀이 바뀌어 다시 만들어진 StreamBuilder 등)에는 가장 최근 값을 바로 준다.
+/// 한 번만 들을 수 있는 원본도 다시 듣지 않으므로 "Stream has already been listened to"가 나지 않는다.
+class Replay<T> {
+  Replay(this._source);
+
+  final Stream<T> Function() _source;
+  final _listeners = <MultiStreamController<T>>{};
+  StreamSubscription<T>? _sub;
+  bool _hasValue = false;
+  T? _last;
+
+  late final Stream<T> stream = Stream<T>.multi((c) {
+    _listeners.add(c);
+    if (_hasValue) c.add(_last as T);
+    c.onCancel = () => _listeners.remove(c);
+    _sub ??= _source().listen(
+      (v) {
+        _hasValue = true;
+        _last = v;
+        for (final l in [..._listeners]) {
+          l.addSync(v);
+        }
+      },
+      onError: (Object e, StackTrace s) {
+        for (final l in [..._listeners]) {
+          l.addErrorSync(e, s);
+        }
+      },
+    );
+  }, isBroadcast: true);
+
+  /// 원본 구독을 끊는다 (ViewModel.dispose에서 부른다).
+  void close() {
+    _sub?.cancel();
+    _sub = null;
+    _listeners.clear();
+  }
+}

@@ -116,7 +116,7 @@ class _AffiliationPeoplePageState extends State<AffiliationPeoplePage> {
       children: [
         AppSearchField(
           inset: true,
-          hint: '이름 검색',
+          hint: '이름으로 검색하세요',
           onChanged: (v) => setState(() => _query = v.trim()),
         ),
         // 검색 필드와 목록 사이는 아주 넉넉히 띄운다.

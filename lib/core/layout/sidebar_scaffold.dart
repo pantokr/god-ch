@@ -309,8 +309,9 @@ class _AvatarButton extends StatelessWidget {
 }
 
 /// 사이드바 바탕: 흰 면에 인디고를 아주 살짝 섞어 본문과 구분한다.
+// 서랍 바탕: 면 색에 글자색(무채색)을 아주 옅게 섞는다 (유채색 바탕을 두지 않는다).
 Color _warmPaper(BuildContext context) => Color.alphaBlend(
-  context.palette.brand.withValues(alpha: 0.05),
+  context.palette.ink.withValues(alpha: 0.025),
   context.palette.surface,
 );
 
@@ -629,7 +630,9 @@ class _SideTab extends StatelessWidget {
   }
 }
 
-/// 위쪽 바: 화면 배경색과 같은 색에 메뉴 버튼(메뉴에서 들어온 화면은 뒤로가기)만 있다 (제목은 넣지 않는다).
+/// 위쪽 바: 화면 바탕과 같은 색이라 내용과 한 장으로 이어진다. 왼쪽에 둥근 메뉴 버튼(메뉴에서 들어온 화면은 뒤로가기),
+/// 그 옆에 포인트 색 점과 탭 제목, 오른쪽에 [trailing]. 오른쪽의 아이콘 버튼도 같은 둥근 버튼 모양이 된다.
+/// 내용을 내리면([scrolled]) 면 색으로 바뀌고 아래에 가는 선과 옅은 그림자가 생겨 내용과 구별된다.
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.icon,
@@ -639,6 +642,7 @@ class _TopBar extends StatelessWidget {
     this.onBack,
     this.title,
     this.transparent = false,
+    this.scrolled = false,
   });
 
   final String? title;
@@ -652,54 +656,168 @@ class _TopBar extends StatelessWidget {
   /// 뒤에 깔린 배경이 비쳐 보이게 한다.
   final bool transparent;
 
+  /// 내용이 위로 밀려 올라갔는가.
+  final bool scrolled;
+
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
+    final palette = context.palette;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    final lifted = scrolled && !transparent;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
       decoration: BoxDecoration(
         color: transparent
             ? Colors.transparent
-            : Theme.of(context).brightness == Brightness.dark
-            ? context.palette.surface
-            : Colors.white,
-        // 상단 탭 아래에 얇은 테두리선.
-        border: Border(bottom: BorderSide(color: context.palette.border)),
+            : lifted
+            ? palette.surface
+            : bg,
+        border: Border(
+          bottom: BorderSide(
+            color: lifted
+                ? palette.border
+                : palette.border.withValues(alpha: 0),
+          ),
+        ),
+        boxShadow: lifted && !dark
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
       child: SafeArea(
         bottom: false,
         right: false,
         child: SizedBox(
           height: SidebarScaffold.menuBarHeight,
-          child: Row(
-            children: [
-              // 메뉴에서 들어온 화면은 뒤로가기만 둔다 (메뉴 버튼은 필요 없다).
-              if (onBack != null)
-                IconButton(
-                  tooltip: '뒤로',
-                  icon: const Icon(AppIcons.arrowLeft),
-                  onPressed: onBack,
-                ),
-              if (onBack == null)
-                IconButton(
-                  tooltip: tooltip,
-                  icon: Icon(icon),
-                  onPressed: onTap,
-                ),
-              Expanded(
-                child: title == null
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(left: 4),
-                        child: Text(
-                          title!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontSize: 17),
-                        ),
-                      ),
+          child: IconButtonTheme(
+            // 오른쪽에 놓이는 아이콘 버튼(알림 등)도 왼쪽 버튼과 같은 둥근 모양으로.
+            data: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                fixedSize: const Size.square(_RoundBarButton.size),
+                minimumSize: const Size.square(_RoundBarButton.size),
+                padding: EdgeInsets.zero,
+                iconSize: 20,
+                foregroundColor: palette.ink,
+                backgroundColor: palette.ink.withValues(alpha: 0.05),
+                shape: const CircleBorder(),
               ),
-              ?trailing,
-            ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                children: [
+                  // 메뉴에서 들어온 화면은 뒤로가기만 둔다 (메뉴 버튼은 필요 없다).
+                  _RoundBarButton(
+                    icon: onBack != null ? AppIcons.arrowLeft : icon,
+                    tooltip: onBack != null ? '뒤로' : tooltip,
+                    onTap: onBack ?? onTap,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: title == null
+                        ? const SizedBox.shrink()
+                        : Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: palette.brand,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  title!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    height: 1.2,
+                                    letterSpacing: -0.5,
+                                    color: palette.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 8),
+                    trailing!,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 위쪽 바의 둥근 버튼: 옅은 원 위에 아이콘. 올리면 원이 조금 짙어지고, 누르면 살짝 줄어든다.
+class _RoundBarButton extends StatefulWidget {
+  const _RoundBarButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  static const size = 40.0;
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_RoundBarButton> createState() => _RoundBarButtonState();
+}
+
+class _RoundBarButtonState extends State<_RoundBarButton> {
+  bool _hover = false;
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        label: widget.tooltip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _down = true),
+            onTapCancel: () => setState(() => _down = false),
+            onTapUp: (_) => setState(() => _down = false),
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: _down ? 0.92 : 1,
+              duration: const Duration(milliseconds: 120),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: _RoundBarButton.size,
+                height: _RoundBarButton.size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.ink.withValues(alpha: _hover ? 0.10 : 0.05),
+                ),
+                child: Icon(widget.icon, size: 20, color: palette.ink),
+              ),
+            ),
           ),
         ),
       ),
@@ -739,7 +857,18 @@ class _NarrowFrameState extends State<_NarrowFrame> {
 
   bool _open = false;
 
+  /// 내용이 위로 밀려 올라갔는가 (위쪽 바가 떠오른다).
+  bool _scrolled = false;
+
   void _setOpen(bool v) => setState(() => _open = v);
+
+  /// 내용의 맨 바깥 세로 스크롤 위치를 본다 (가로 띠 · 안쪽 목록은 무시).
+  bool _onScroll(ScrollMetrics metrics, int depth) {
+    if (depth != 0 || metrics.axis != Axis.vertical) return false;
+    final scrolled = metrics.pixels > 2;
+    if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -763,43 +892,51 @@ class _NarrowFrameState extends State<_NarrowFrame> {
                   onBack: widget.onBack,
                   title: widget.title,
                   transparent: widget.backdrop != null,
+                  scrolled: _scrolled,
                 ),
                 // 하단 탭은 내용 위에 떠 있다: 알약 둘레는 완전히 투명해서 내용이 그대로 비친다.
                 // 내용에는 탭이 가린 만큼 아래 여백을 알려 주어(MediaQuery) 목록 끝과 떠 있는 버튼이 탭 위로 올라온다.
                 // 위쪽 안전 영역은 상단 바가 이미 쓰므로 내용에서는 뺀다 (작성 페이지 같은 안쪽 화면의 SafeArea가 또 띄우지 않게).
                 Expanded(
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeTop: true,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: widget.bottomBar == null
-                              ? widget.child
-                              : Builder(
-                                  builder: (context) {
-                                    final mq = MediaQuery.of(context);
-                                    return MediaQuery(
-                                      data: mq.copyWith(
-                                        padding: mq.padding.copyWith(
-                                          bottom:
-                                              mq.padding.bottom +
-                                              _PillTabBar.inset,
-                                        ),
-                                      ),
-                                      child: widget.child,
-                                    );
-                                  },
-                                ),
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    // 화면이 바뀌어 새 목록이 맨 위에서 시작하면 바도 내려앉는다.
+                    onNotification: (n) => _onScroll(n.metrics, n.depth),
+                    child: NotificationListener<ScrollUpdateNotification>(
+                      onNotification: (n) => _onScroll(n.metrics, n.depth),
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeTop: true,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: widget.bottomBar == null
+                                  ? widget.child
+                                  : Builder(
+                                      builder: (context) {
+                                        final mq = MediaQuery.of(context);
+                                        return MediaQuery(
+                                          data: mq.copyWith(
+                                            padding: mq.padding.copyWith(
+                                              bottom:
+                                                  mq.padding.bottom +
+                                                  _PillTabBar.inset,
+                                            ),
+                                          ),
+                                          child: widget.child,
+                                        );
+                                      },
+                                    ),
+                            ),
+                            if (widget.bottomBar != null)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: widget.bottomBar!,
+                              ),
+                          ],
                         ),
-                        if (widget.bottomBar != null)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: widget.bottomBar!,
-                          ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

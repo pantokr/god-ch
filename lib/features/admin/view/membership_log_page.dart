@@ -35,7 +35,7 @@ class MembershipLogPage extends StatelessWidget {
             children: [
               AppSearchField(
                 inset: true,
-                hint: '이름, 아이디 검색',
+                hint: '이름이나 아이디로 검색하세요',
                 onChanged: vm.setQuery,
               ),
               const SizedBox(height: 12),

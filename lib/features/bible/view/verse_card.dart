@@ -6,6 +6,7 @@ import '../../../core/icons.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/expandable_text.dart';
 import '../../../data/bible_reference.dart';
+import 'devotion_tone.dart';
 
 /// 개인 설정의 말씀묵상 카드 색 (고르지 않았으면 null).
 /// 말씀 · 묵상 · 넘김 막대 · 작성 정보 · 내 묵상 카드가 모두 이 색을 쓴다.
@@ -162,12 +163,12 @@ class _SimpleVerse extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(AppIcons.bookOpen, size: 16, color: palette.accent),
+                Icon(AppIcons.bookOpen, size: 16, color: palette.devotion),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     title,
-                    style: TextStyle(color: palette.accent, fontSize: 15),
+                    style: TextStyle(color: palette.devotion, fontSize: 15),
                   ),
                 ),
               ],
@@ -194,7 +195,7 @@ class _QuoteVerse extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: bibleTint(context) ?? Colors.transparent,
-        border: Border(left: BorderSide(color: palette.accent, width: 4)),
+        border: Border(left: BorderSide(color: palette.devotion, width: 4)),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),

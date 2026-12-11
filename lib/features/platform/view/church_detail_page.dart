@@ -153,6 +153,7 @@ class _ChurchDetailPageState extends State<ChurchDetailPage> {
                             name: church.name,
                             url: church.thumbnailUrl,
                             radius: 28,
+                            person: false,
                           ),
                           const SizedBox(width: 16),
                           Expanded(

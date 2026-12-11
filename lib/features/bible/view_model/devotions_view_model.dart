@@ -7,6 +7,7 @@ import '../../../data/models/church_content.dart';
 import '../../../data/models/devotion_plan.dart';
 import '../../../data/models/devotion_settings.dart';
 import '../../../data/models/member.dart';
+import '../../../data/shared_stream.dart';
 import '../../home/data/content_repository.dart';
 import '../data/devotion_plan_repository.dart';
 
@@ -41,9 +42,11 @@ class DevotionsViewModel extends ViewModel {
                  if (p.visibleTo(me)) p,
              ],
            ) {
-    items = _repo.ofPlans(
-      churchId,
-      this.plans.map((l) => [for (final p in l) p.id]),
+    _items = Replay(
+      () => _repo.ofPlans(
+        churchId,
+        this.plans.map((l) => [for (final p in l) p.id]),
+      ),
     );
     _settingsSub = _repo.settings(churchId).listen((v) {
       settings = v;
@@ -59,6 +62,7 @@ class DevotionsViewModel extends ViewModel {
   @override
   void dispose() {
     _settingsSub.cancel();
+    _items.close();
     super.dispose();
   }
 
@@ -74,8 +78,9 @@ class DevotionsViewModel extends ViewModel {
   /// 내게 열린 묵상 모임 (교역자 이상은 모두).
   final Stream<List<DevotionPlan>> plans;
 
-  /// 그 모임들에 올라온 글 (최근 날짜순).
-  late final Stream<List<ChurchContent>> items;
+  /// 그 모임들에 올라온 글 (최근 날짜순). 화면이 다시 만들어져 다시 들어도 되게 [Replay]로 감싼다.
+  late final Replay<List<ChurchContent>> _items;
+  Stream<List<ChurchContent>> get items => _items.stream;
 
   /// 소속 이름 (카드의 공개 소속 말풍선).
   final Stream<List<Affiliation>> affiliations;

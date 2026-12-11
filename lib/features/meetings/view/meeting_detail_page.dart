@@ -204,7 +204,7 @@ class _InfoCard extends StatelessWidget {
               row(
                 AppIcons.calendarDays,
                 m.isPeriod ? '기간' : '일시',
-                meetingWhenOf(m),
+                meetingWhenOf(m, twoLines: true),
               ),
               if (m.place.isNotEmpty) row(AppIcons.mapPin, '장소', m.place),
               row(AppIcons.wallet, '회비', meetingFee(m)),

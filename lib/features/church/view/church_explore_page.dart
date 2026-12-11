@@ -76,7 +76,7 @@ class _ExploreBody extends StatelessWidget {
           children: [
             AppSearchField(
               inset: true,
-              hint: '교회 이름 · 주소',
+              hint: '교회 이름이나 주소로 검색하세요',
               onChanged: vm.setQuery,
             ),
             const SizedBox(height: 12),
@@ -168,6 +168,7 @@ class _ExploreBody extends StatelessWidget {
                                   context,
                                   items[i].name,
                                   imageUrl: items[i].thumbnailUrl,
+                                  person: false,
                                 ),
                                 title: items[i].name,
                                 line1: items[i].region,
@@ -296,7 +297,11 @@ class _AppliedChurches extends StatelessWidget {
             for (var i = 0; i < rows.length; i++) ...[
               if (i > 0) const Divider(),
               ManageListRow(
-                leading: ManageListRow.avatar(context, rows[i].churchName),
+                leading: ManageListRow.avatar(
+                  context,
+                  rows[i].churchName,
+                  person: false,
+                ),
                 title: rows[i].churchName,
                 line1: '신청일 ${fmtDate(rows[i].createdAt)}',
                 trailing: [
@@ -357,6 +362,7 @@ class _ChurchDetail extends StatelessWidget {
               context,
               church.name,
               imageUrl: church.thumbnailUrl,
+              person: false,
             ),
             const SizedBox(width: 14),
             Expanded(

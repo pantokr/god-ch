@@ -88,10 +88,21 @@ class ChurchContent {
   final ContentKind kind;
 
   /// 성경 구절 이름. 저장된 값은 그대로 두고 보여 줄 때 개인 설정(전체 이름 · 줄임말)에 맞춘다.
+  /// 성경을 인용하지 않은 글은 비어 있다 ([body]도 비어 있다).
   String get title => normalizeVerseTitle(_title);
   final String _title;
   final String body;
   final DateTime date;
+
+  /// 화면 · 알림에 쓰는 글 이름: 구절 이름, 인용이 없으면 묵상 첫 줄.
+  String get headline => headlineOf(title, meditation);
+
+  /// [title]이 비어 있으면 [meditation]의 첫 줄(40자까지)을 글 이름으로 쓴다.
+  static String headlineOf(String title, String meditation) {
+    if (title.trim().isNotEmpty) return title;
+    final line = meditation.trim().split('\n').first.trim();
+    return line.length > 40 ? '${line.substring(0, 40)}…' : line;
+  }
 
   /// 말씀에 대한 묵상 글 (교역자가 쓴다).
   final String meditation;
@@ -129,7 +140,7 @@ class ChurchContent {
   /// 이 글이 속한 묵상 모임 ([DevotionPlan]). 공개 범위는 모임의 소속들이다.
   final String planId;
 
-  /// 묵상 모임 읽기표의 몇 번째 날(0부터) 글인가.
+  /// 묵상 모임 커리큘럼의 몇 번째 칸(0부터) 글인가. 칸 없이 올린 글은 -1.
   final int day;
 
   /// 글쓴이가 작성자를 비공개(익명)로 한 글인가. 교회가 허용한 경우에만 쓸 수 있다.

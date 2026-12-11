@@ -161,7 +161,7 @@ class _AffiliationDetailBodyState extends State<AffiliationDetailBody> {
                       // 검색 · 정렬은 회원 관리와 같다: 이름순 · ID순 · 등록순 · 직급순.
                       AppSearchField(
                         inset: true,
-                        hint: '이름, 아이디, 전화번호 검색',
+                        hint: '이름, 아이디, 전화번호로 검색하세요',
                         onChanged: vm.setQuery,
                       ),
                       const SizedBox(height: 12),
@@ -462,7 +462,7 @@ class _AddPeopleFormState extends State<_AddPeopleForm> {
         AppField.spacer,
         AppSearchField(
           autofocus: true,
-          hint: '이름이나 전화번호로 찾기',
+          hint: '이름이나 전화번호로 검색하세요',
           onChanged: (v) => setState(() => _query = v.trim()),
         ),
         const SizedBox(height: 8),

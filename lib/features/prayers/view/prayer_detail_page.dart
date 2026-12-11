@@ -240,7 +240,8 @@ class _Body extends StatelessWidget {
                       ),
                     ),
             ),
-            date: fmtPosted(p.createdAt),
+            // 작성일은 말씀묵상 상세와 같이 날짜와 시각을 함께 보인다.
+            date: fmtDateTime(p.createdAt),
             views: vm.settings.showViews ? p.views : null,
             isPrivate: !p.isPublic,
             affiliationId: p.affiliationId,

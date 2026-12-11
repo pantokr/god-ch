@@ -40,9 +40,32 @@ class ReadingRange {
   }
 }
 
-/// 말씀묵상 모임: 읽기표(하루에 읽을 장들)가 있는 묵상 커리큘럼. `churches/{id}/devotionPlans`.
-/// 공개 소속([affiliationIds])의 교인이 참여하고, 참여자가 날마다 묵상 글을 올리면 그날 칸이 채워진다
-/// (참여자별 기록은 `devotionPlans/{id}/progress/{uid}`의 [DevotionProgress]).
+/// 묵상 모임의 기간 형태와 진행: 기간형 매일(하루에 한 칸) · 기간형 매주(한 주에 한 칸) · 기간 자유형(날짜 없이 차례만).
+/// 저장 필드 이름은 `unit`이다 (옛 값 그대로: day · week · book). 만들 때만 정하고 고치지 못한다.
+enum PlanUnit {
+  day('day', '매일'),
+  week('week', '매주'),
+  book('book', '자유형');
+
+  const PlanUnit(this.code, this.label);
+
+  /// 저장 값 (`firestore.rules`의 planValid와 같다).
+  final String code;
+  final String label;
+
+  /// 날짜에 묶이는가 (기간형).
+  bool get dated => this != book;
+
+  static PlanUnit of(String? code) =>
+      values.firstWhere((u) => u.code == code, orElse: () => day);
+}
+
+/// 말씀묵상 모임: `churches/{id}/devotionPlans`. 만들 때 제목 · 소개 · 공개 소속과 함께
+/// 기간 형태와 진행([unit]) · 시작일([startDate])을 정한다. 형태는 나중에 고치지 못하고,
+/// 시작일은 시작 전에만 고친다. 칸([readings], 칸마다 성경 범위)은 권한이 있는 사람이 내용 구성에서 따로 한 칸씩 넣는다.
+/// 묵상 글은 성경을 인용하는 것이 기본이고, 인용 없이 쓰는 것도 된다.
+/// 공개 소속([affiliationIds])의 교인이 참여하고 구성 전에도 묵상 글을 올린다 (칸이 없는 글은 `day`가 -1).
+/// 칸마다 올린 글은 `devotionPlans/{id}/progress/{uid}`의 [DevotionProgress]에 채워진다.
 /// 글자 수 · 개수 제한은 `firestore.rules`의 devotionPlans 규칙과 같아야 한다.
 class DevotionPlan {
   const DevotionPlan({
@@ -50,6 +73,7 @@ class DevotionPlan {
     required this.title,
     required this.startDate,
     required this.readings,
+    this.unit = PlanUnit.day,
     this.description = '',
     this.affiliationIds = const [],
     this.participantIds = const [],
@@ -62,7 +86,7 @@ class DevotionPlan {
   static const maxTitle = 24;
   static const maxDescription = 500;
 
-  /// 읽기표의 최대 일수 (성경 전체를 하루 한 장씩 읽어도 1189일).
+  /// 커리큘럼의 최대 칸 수 (성경 전체를 하루 한 장씩 읽어도 1189일).
   static const maxDays = 1200;
 
   /// 공개 소속의 최대 개수.
@@ -75,10 +99,13 @@ class DevotionPlan {
   /// 공개 범위(소속들). 하나 이상 있다.
   final List<String> affiliationIds;
 
-  /// 첫날 (시각은 0시).
+  /// 기간 형태와 진행 (기간형 매일 · 매주, 기간 자유형).
+  final PlanUnit unit;
+
+  /// 첫 칸의 날짜 (시각은 0시). 기간 자유형이면 쓰지 않는다.
   final DateTime startDate;
 
-  /// 날마다 읽을 범위의 저장 형식 ("0:1-3", 여러 권에 걸치면 "0:50-50,1:1-2").
+  /// 칸마다 읽을 범위의 저장 형식 ("0:1-3", 여러 권에 걸치면 "0:50-50,1:1-2"). 구성 전이면 비어 있다.
   final List<String> readings;
   final List<String> participantIds;
   final String createdBy;
@@ -86,25 +113,77 @@ class DevotionPlan {
   final DateTime? createdAt;
   final bool deleted;
 
-  int get days => readings.length;
+  /// 커리큘럼 칸 수.
+  int get count => readings.length;
 
-  /// 마지막 날.
-  DateTime get endDate => dateOf(days - 1);
+  /// 커리큘럼이 아직 없다.
+  bool get composing => readings.isEmpty;
 
-  /// [day]번째 날(0부터)의 날짜.
-  DateTime dateOf(int day) =>
-      DateTime(startDate.year, startDate.month, startDate.day + day);
+  /// 칸이 날짜에 묶이는가 (기간형).
+  bool get scheduled => unit.dated;
 
-  /// [now]가 몇 번째 날인가 (0부터). 시작 전이면 음수, 끝난 뒤면 [days] 이상이다.
-  int dayAt(DateTime now) {
+  /// 형태 표기: "기간형 · 매일", "기간형 · 매주", "기간 없음".
+  String get typeLabel => scheduled ? '기간형 · ${unit.label}' : '기간 없음';
+
+  /// [i]번째 칸의 이름 ("3일차", "2주차", "5번째").
+  String itemName(int i) => switch (unit) {
+    PlanUnit.day => '${i + 1}일차',
+    PlanUnit.week => '${i + 1}주차',
+    PlanUnit.book => '${i + 1}번째',
+  };
+
+  /// 글이 속한 칸의 이름. 칸 없는 글(-1)이나 커리큘럼 밖의 칸이면 null.
+  String? postItemName(int day) =>
+      day >= 0 && day < count ? itemName(day) : null;
+
+  /// [i]번째 칸(0부터)이 시작하는 날짜.
+  DateTime dateOf(int i) => DateTime(
+    startDate.year,
+    startDate.month,
+    startDate.day + (unit == PlanUnit.week ? i * 7 : i),
+  );
+
+  /// [i]번째 칸이 끝나는 날짜 (주차별은 시작한 날부터 엿새 뒤).
+  DateTime lastDateOf(int i) {
+    final d = dateOf(i);
+    return unit == PlanUnit.week ? DateTime(d.year, d.month, d.day + 6) : d;
+  }
+
+  /// 마지막 칸이 끝나는 날.
+  DateTime get endDate => lastDateOf(count - 1);
+
+  /// 시작일부터 [now]까지의 날 수 (시작 전이면 음수).
+  int _daysFromStart(DateTime now) {
     final start = DateTime(startDate.year, startDate.month, startDate.day);
     final today = DateTime(now.year, now.month, now.day);
     // 일광 절약 시간에도 하루 단위가 어긋나지 않게 반올림한다.
     return (today.difference(start).inHours / 24).round();
   }
 
-  bool get started => dayAt(DateTime.now()) >= 0;
-  bool get ended => dayAt(DateTime.now()) >= days;
+  /// 시작일까지 남은 날 수 (시작했으면 0 이하).
+  int get daysToStart => -_daysFromStart(DateTime.now());
+
+  /// [now]가 몇 번째 칸인가 (0부터). 시작 전이면 음수, 끝난 뒤면 [count] 이상이다. 성경별은 null.
+  int? itemAt(DateTime now) {
+    if (!scheduled) return null;
+    final days = _daysFromStart(now);
+    return unit == PlanUnit.week ? (days / 7).floor() : days;
+  }
+
+  /// 오늘의 칸 (성경별은 null).
+  int? get current => itemAt(DateTime.now());
+
+  bool get started => (current ?? 0) >= 0;
+
+  /// 분량 끝: 기간형의 마지막 칸이 지났다 (구성 전 · 기간 자유형은 해당 없음).
+  /// 모임이 끝난 것은 아니다: 칸을 더 넣으면 오늘의 칸부터 다시 이어진다.
+  bool get pastLast => !composing && scheduled && current! >= count;
+
+  /// [i]번째 칸을 아직 쓸 수 없는가 (날짜가 오지 않았다).
+  bool isFuture(int i) {
+    final c = current;
+    return c != null && i > c;
+  }
 
   bool joinedBy(String uid) => participantIds.contains(uid);
 
@@ -112,8 +191,8 @@ class DevotionPlan {
   bool visibleTo(Member me) =>
       me.isStaff || affiliationIds.any(me.affiliationIds.contains);
 
-  /// [day]번째 날의 읽기 범위들.
-  List<ReadingRange> rangesOf(int day) => day < 0 || day >= days
+  /// [day]번째 칸의 읽기 범위들.
+  List<ReadingRange> rangesOf(int day) => day < 0 || day >= count
       ? const []
       : [for (final c in readings[day].split(',')) ?ReadingRange.parse(c)];
 
@@ -127,9 +206,9 @@ class DevotionPlan {
     return '${bibleBooks[r.first.book]} ${r.first.from}:1';
   }
 
-  /// 읽기표 전체의 책별 장 수 (책 번호 → 장 수, 성경 순서).
+  /// 커리큘럼 전체의 책별 장 수 (책 번호 → 장 수, 성경 순서).
   Map<int, int> get chaptersByBook =>
-      chaptersByBookOf(List<int>.generate(days, (i) => i));
+      chaptersByBookOf(List<int>.generate(count, (i) => i));
 
   /// [doneDays]에 든 날들의 책별 장 수.
   Map<int, int> chaptersByBookOf(Iterable<int> doneDays) {
@@ -207,6 +286,7 @@ class DevotionPlan {
       affiliationIds: List<String>.from(
         d['affiliationIds'] as List? ?? const [],
       ),
+      unit: PlanUnit.of(d['unit'] as String?),
       startDate: toDate(d['startDate']) ?? DateTime.now(),
       readings: List<String>.from(d['readings'] as List? ?? const []),
       participantIds: List<String>.from(
@@ -237,7 +317,7 @@ class DevotionProgress {
   final Set<int> done;
   final DateTime? updatedAt;
 
-  /// 읽기표 [days]일 중 채운 비율 (0~1).
+  /// 커리큘럼 [days]칸 중 채운 비율 (0~1).
   double ratio(int days) =>
       days <= 0 ? 0 : (done.where((d) => d < days).length / days).clamp(0, 1);
 

@@ -80,6 +80,7 @@ class ContentRepository {
 
   /// 여러 묵상 모임의 글을 하나로 합친다 (최근 날짜순, 모임마다 따로 묻는다).
   /// [planIds]가 바뀌면 새 목록으로 다시 묻는다. 모임이 없으면 빈 목록이다.
+  /// 한 번만 들을 수 있다: 여러 곳이 들으면 ViewModel이 Replay(`shared_stream.dart`)로 감싼다.
   Stream<List<ChurchContent>> ofPlans(
     String churchId,
     Stream<List<String>> planIds, {
@@ -179,7 +180,10 @@ class ContentRepository {
         churchId: churchId,
         kind: ActivityNotice.devotion,
         postId: id,
-        postTitle: post.data()?['title'] as String? ?? '',
+        postTitle: ChurchContent.headlineOf(
+          post.data()?['title'] as String? ?? '',
+          post.data()?['meditation'] as String? ?? '',
+        ),
         actorName: _auth.displayName,
         comment: false,
       );
@@ -187,8 +191,8 @@ class ContentRepository {
     await batch.commit();
   }
 
-  /// [id]가 null이면 [planId] 모임의 [day]번째 날 글을 새로 만들고, 있으면 고친다 (모임 · 날은 바꾸지 않는다).
-  /// 새 글은 같은 묶음에서 내 진척(`progress/{uid}`)에 그날을 더한다.
+  /// [id]가 null이면 [planId] 모임의 [day]번째 칸 글을 새로 만들고, 있으면 고친다 (모임 · 칸은 바꾸지 않는다).
+  /// 새 글은 같은 묶음에서 내 진척(`progress/{uid}`)에 그 칸을 더한다. 칸 없는 글([day]가 -1)은 진척에 들지 않는다.
   Future<void> save(
     String churchId, {
     String? id,
@@ -203,8 +207,8 @@ class ContentRepository {
     String authorPhotoUrl = '',
     bool authorHidden = false,
   }) {
+    // 구절 이름(성경을 인용하지 않은 글은 비어 있다).
     final t = title.trim();
-    if (t.isEmpty) throw const AppException('제목을 입력해 주세요.');
     if (t.length > 100) throw const AppException('제목은 100자까지 쓸 수 있어요.');
     if (body.trim().length > 5000) {
       throw const AppException('내용은 5000자까지 쓸 수 있어요.');
@@ -221,9 +225,6 @@ class ContentRepository {
       );
     }
     for (final e in extras) {
-      if (e.title.trim().isEmpty || e.body.trim().isEmpty) {
-        throw const AppException('추가한 묵상에도 말씀을 불러와 주세요.');
-      }
       if (e.title.trim().length > 100 || e.body.trim().length > 5000) {
         throw const AppException('말씀이 너무 길어요.');
       }
@@ -259,19 +260,21 @@ class ContentRepository {
           'authorName': authorName,
           'authorPhotoUrl': authorPhotoUrl,
           'createdAt': FieldValue.serverTimestamp(),
-        })
-        ..set(_paths.planProgress(churchId, planId).doc(_auth.uid), {
+        });
+      if (day >= 0) {
+        batch.set(_paths.planProgress(churchId, planId).doc(_auth.uid), {
           'name': authorName,
           'photoUrl': authorPhotoUrl,
           'done': FieldValue.arrayUnion([day]),
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
+      }
       return batch.commit().then((_) {
         activity?.log(
           ActivityType.devotionCreate,
           churchId: churchId,
           targetId: ref.id,
-          summary: t,
+          summary: ChurchContent.headlineOf(t, meditation),
         );
       });
     }
@@ -283,7 +286,7 @@ class ContentRepository {
           ActivityType.devotionEdit,
           churchId: churchId,
           targetId: id,
-          summary: t,
+          summary: ChurchContent.headlineOf(t, meditation),
         );
   }
 
@@ -295,7 +298,7 @@ class ContentRepository {
         'deletedAt': FieldValue.serverTimestamp(),
         'deletedBy': _auth.uid,
       });
-    if (c.authorId == _auth.uid && c.planId.isNotEmpty) {
+    if (c.authorId == _auth.uid && c.planId.isNotEmpty && c.day >= 0) {
       final mine = await _col(churchId)
           .where('createdBy', isEqualTo: _auth.uid)
           .where('planId', isEqualTo: c.planId)

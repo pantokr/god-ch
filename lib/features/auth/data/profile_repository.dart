@@ -9,6 +9,7 @@ import '../../../data/person_card_sync.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/app_exception.dart';
+import '../../../core/widgets/default_avatars.dart';
 import '../../../data/models/user_profile.dart';
 import '../../home/data/content_repository.dart';
 import 'auth_repository.dart';
@@ -64,6 +65,8 @@ class ProfileRepository {
         .set({
           'name': name.trim(),
           'phone': phone.trim(),
+          // 기본 프로필 일러스트를 무작위로 정한다 (내 정보에서 바꾼다).
+          'photoUrl': DefaultAvatars.random(),
           if (email != null && email.isNotEmpty) 'email': email,
           'consentThirdParty': true,
           'consentAt': FieldValue.serverTimestamp(),

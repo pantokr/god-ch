@@ -6,11 +6,13 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../layout/confirm_dialog.dart';
+import '../layout/app_dialog.dart';
 import '../theme.dart';
 import '../../features/home/view/content_widgets.dart';
 import 'image_editor.dart';
+import 'default_avatars.dart';
 import 'thumbnail_avatar.dart';
+import 'toast.dart';
 import '../image_ratio.dart';
 
 /// 썸네일 이미지 입력란. [controller]의 글자가 이미지 주소다 (비어 있으면 이미지가 없는 것).
@@ -25,7 +27,11 @@ class ThumbnailField extends StatefulWidget {
     this.label = '썸네일',
     this.enabled = true,
     this.aspectRatio,
+    this.illustrations = false,
   });
+
+  /// 사람의 프로필 사진인가: 기본 일러스트([DefaultAvatars]) 고르기가 있고, 이미지를 지우는 대신 일러스트로 바꾼다.
+  final bool illustrations;
 
   final TextEditingController controller;
 
@@ -51,18 +57,29 @@ class _ThumbnailFieldState extends State<ThumbnailField> {
   bool _uploading = false;
   String? _error;
 
+  /// 바꾼 뒤 저장해야 반영된다는 것을 토스트로 알린다.
+  void _changed() => showToast(context, '저장하면 반영됩니다');
+
+  /// 기본 일러스트 고르기.
+  Future<void> _pickIllustration() async {
+    final picked = await showAppDialog<int>(
+      context,
+      maxWidth: 400,
+      child: _IllustrationPicker(
+        selected: DefaultAvatars.indexOf(widget.controller.text),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final code = DefaultAvatars.code(picked);
+    if (code == widget.controller.text) return;
+    setState(() {
+      widget.controller.text = code;
+      _error = null;
+    });
+    _changed();
+  }
+
   Future<void> _pick() async {
-    // 이미 이미지가 있으면 바꾸기 전에 확인받는다.
-    if (widget.controller.text.isNotEmpty &&
-        !await confirmChange(
-          context,
-          title: '이미지 변경',
-          body: '저장하면 반영됩니다',
-          confirmLabel: '변경',
-        )) {
-      return;
-    }
-    if (!mounted) return;
     // 고른 이미지는 편집 화면(자르기 · 회전 · 반전)을 거친다. 게시되는 모양에 맞춰 자른다.
     final file = await pickAndEditImage(
       context,
@@ -86,13 +103,17 @@ class _ThumbnailFieldState extends State<ThumbnailField> {
     } catch (e) {
       _error = '$e';
     }
-    if (mounted) setState(() => _uploading = false);
+    if (!mounted) return;
+    setState(() => _uploading = false);
+    if (_error == null) _changed();
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final url = widget.controller.text;
+    // 일러스트를 고른 상태는 올린 이미지가 아니다 (버튼은 "이미지 선택").
+    final hasImage = url.isNotEmpty && DefaultAvatars.indexOf(url) == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -104,7 +125,12 @@ class _ThumbnailFieldState extends State<ThumbnailField> {
         Row(
           children: [
             if (widget.aspectRatio == null)
-              ThumbnailAvatar(name: widget.name, url: url, radius: 36)
+              ThumbnailAvatar(
+                name: widget.name,
+                url: url,
+                radius: 36,
+                person: widget.illustrations,
+              )
             else
               Container(
                 width: ThumbnailField.previewWidth,
@@ -134,25 +160,24 @@ class _ThumbnailFieldState extends State<ThumbnailField> {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (widget.illustrations)
+                          OutlinedButton.icon(
+                            onPressed: _pickIllustration,
+                            icon: const Icon(AppIcons.smiley, size: 18),
+                            label: const Text('기본 일러스트'),
+                          ),
                         OutlinedButton.icon(
                           onPressed: _pick,
                           icon: const Icon(AppIcons.image, size: 18),
-                          label: Text(url.isEmpty ? '이미지 선택' : '이미지 변경'),
+                          label: Text(hasImage ? '이미지 변경' : '이미지 선택'),
                         ),
-                        if (url.isNotEmpty)
+                        // 프로필(일러스트)은 늘 일러스트나 이미지 중 하나라 지우지 않는다.
+                        if (url.isNotEmpty && !widget.illustrations)
                           TextButton(
                             style: TrashIcon.textStyle(context),
-                            onPressed: () async {
-                              if (!await confirmChange(
-                                context,
-                                title: '이미지 삭제',
-                                body: '저장하면 반영됩니다',
-                                confirmLabel: '삭제',
-                                danger: true,
-                              )) {
-                                return;
-                              }
+                            onPressed: () {
                               setState(() => widget.controller.clear());
+                              _changed();
                             },
                             child: const Text('삭제'),
                           ),
@@ -170,6 +195,68 @@ class _ThumbnailFieldState extends State<ThumbnailField> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// 기본 일러스트 12가지 중 하나를 고르는 창. 고르면 번호를 돌려준다.
+class _IllustrationPicker extends StatelessWidget {
+  const _IllustrationPicker({this.selected});
+
+  final int? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const DialogTitle('기본 일러스트'),
+        GridView.count(
+          crossAxisCount: 4,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          children: [
+            for (var i = 0; i < DefaultAvatars.count; i++)
+              Semantics(
+                button: true,
+                selected: i == selected,
+                label: DefaultAvatars.names[i],
+                child: GestureDetector(
+                  onTap: () => Navigator.pop(context, i),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: i == selected
+                              ? palette.brand
+                              : Colors.transparent,
+                          width: 2.5,
+                        ),
+                      ),
+                      child: ClipOval(child: DefaultAvatar(index: i)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        DialogActions(
+          children: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('닫기'),
+            ),
+          ],
+        ),
       ],
     );
   }

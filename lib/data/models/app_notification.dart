@@ -17,7 +17,7 @@ enum NotificationType {
   /// 내 글(기도제목 · 말씀묵상 · 모임)에 누가 댓글을 달았다.
   postComment,
 
-  /// 내 글에 누가 좋아요를 눌렀다.
+  /// 내 글에 누가 반응(중보기도 반응 · 좋아요)을 남겼다.
   postLike,
   general,
 }
@@ -36,6 +36,7 @@ class AppNotification {
     this.meetingId = '',
     this.postKind = '',
     this.postId = '',
+    this.reaction = '',
   });
 
   final String id;
@@ -56,9 +57,25 @@ class AppNotification {
   final String postKind;
   final String postId;
 
+  /// 반응 알림의 반응 종류 (pray · love · cheer · 좋아요 like). 이전 알림은 비어 있다(좋아요).
+  final String reaction;
+
+  /// 화면에 보일 제목: 이전 앱이 보낸 "좋아요 · 제목"도 "반응 · 제목"으로 보인다.
+  String get displayTitle =>
+      type == NotificationType.postLike && title.startsWith('좋아요 · ')
+      ? '반응 · ${title.substring('좋아요 · '.length)}'
+      : title;
+
+  /// 화면에 보일 본문: 이전 앱이 보낸 "OO님이 좋아해요."도 "OO님이 반응을 남겼어요."로 보인다.
+  String get displayBody =>
+      type == NotificationType.postLike && body.endsWith('님이 좋아해요.')
+      ? '${body.substring(0, body.length - '님이 좋아해요.'.length)}님이 반응을 남겼어요.'
+      : body;
+
   /// 제목이 "유형 · 이름" 꼴이면 그 둘 (예: 댓글 · 새벽기도). 아니면 null.
   (String, String)? get titleParts {
     const sep = ' · ';
+    final title = displayTitle;
     final i = title.indexOf(sep);
     if (i <= 0) return null;
     final label = title.substring(0, i).trim();
@@ -92,6 +109,7 @@ class AppNotification {
       meetingId: d['meetingId'] as String? ?? '',
       postKind: d['postKind'] as String? ?? '',
       postId: d['postId'] as String? ?? '',
+      reaction: d['reaction'] as String? ?? '',
     );
   }
 }

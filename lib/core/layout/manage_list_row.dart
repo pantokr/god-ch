@@ -44,11 +44,13 @@ class ManageListRow extends StatelessWidget {
 
   /// 이름의 머리글자(또는 썸네일 이미지)를 담은 둥근 아이콘.
   /// [imageUrl]이 있으면 그 이미지(썸네일)를 보여준다.
+  /// 사람이 아니면([person] false, 교회 등) 이미지가 없을 때 머리글자를 쓴다 (사람은 기본 일러스트).
   static Widget avatar(
     BuildContext context,
     String name, {
     String imageUrl = '',
-  }) => ThumbnailAvatar(name: name, url: imageUrl);
+    bool person = true,
+  }) => ThumbnailAvatar(name: name, url: imageUrl, person: person);
 
   Widget _line(BuildContext context, String text) => Text(
     // 비어 있어도 한 줄 높이를 지키도록 보이지 않는 글자를 둔다.

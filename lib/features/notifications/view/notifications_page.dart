@@ -14,7 +14,7 @@ import '../../../core/mvvm/view_model_builder.dart';
 import '../../../core/theme.dart';
 import '../../../data/models/app_notification.dart';
 import '../view_model/notifications_view_model.dart';
-import '../../../core/widgets/glow.dart';
+import '../../../data/models/reaction.dart';
 
 /// 알림 탭: 내 알림 내역. 다른 화면처럼 상단 탭(뒤로가기 + 제목)이 있고,
 /// 삭제는 상단의 "삭제"를 눌러 삭제 모드로 들어가 체크박스로 골라 한꺼번에 한다 (평소에는 줄에 삭제 표시가 없다).
@@ -290,46 +290,77 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 }
 
-/// 알림 제목. "유형 · 이름" 꼴이면 유형을 말풍선(알약)으로 떼어 이름과 대비시킨다.
-class _Title extends StatelessWidget {
-  const _Title({required this.item, required this.isNew, required this.gray});
+/// 알림 종류의 동그라미: 반응은 그 반응 일러스트(🙏 · ❤️ · 💪), 댓글은 말풍선, 모임은 달력, 그 밖은 종.
+/// 읽지 않은 알림은 오른쪽 위에 작은 점이 붙는다.
+class _Badge extends StatelessWidget {
+  const _Badge({required this.item, required this.isNew});
 
   final AppNotification item;
   final bool isNew;
-  final Color gray;
+
+  static const size = 40.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final parts = item.titleParts;
-    // 읽은 알림은 흐리게.
-    final textStyle = TextStyle(color: isNew ? null : gray);
-    if (parts == null) return Text(item.title, style: textStyle);
-    final (label, name) = parts;
-    final tone = isNew ? palette.brand : gray;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        // 새 알림은 그라데이션 말풍선, 읽은 알림은 회색.
-        if (isNew)
-          GradientPill(label, dense: true)
-        else
+    final Widget inner;
+    final Color tone;
+    switch (item.type) {
+      case NotificationType.postLike:
+        // 반응 일러스트: 중보기도 반응은 그 반응, 좋아요(이전 알림 포함)는 하트.
+        final emoji =
+            reactionTypes
+                .where((r) => r.id == item.reaction)
+                .firstOrNull
+                ?.emoji ??
+            '❤️';
+        tone = palette.accent;
+        inner = Text(emoji, style: const TextStyle(fontSize: 19, height: 1));
+      case NotificationType.postComment:
+        tone = palette.brand;
+        inner = Icon(AppIcons.messageCircle, size: 19, color: tone);
+      case NotificationType.meetingJoinRequest ||
+          NotificationType.meetingApproved ||
+          NotificationType.meetingRejected:
+        tone = palette.brand;
+        inner = Icon(AppIcons.calendarBlank, size: 19, color: tone);
+      default:
+        tone = palette.muted;
+        inner = Icon(AppIcons.bell, size: 19, color: tone);
+    }
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            width: size,
+            height: size,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: tone.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(99),
+              shape: BoxShape.circle,
+              color: tone.withValues(alpha: isNew ? 0.13 : 0.07),
             ),
-            child: Text(
-              label,
-              style: TextStyle(color: tone, fontSize: 12, height: 1.3),
-            ),
+            // 읽은 알림은 그림을 흐리게.
+            child: Opacity(opacity: isNew ? 1 : 0.55, child: inner),
           ),
-        if (name.isNotEmpty) ...[
-          const SizedBox(width: 8),
-          Flexible(child: Text(name, style: textStyle)),
+          if (isNew)
+            Positioned(
+              right: -1,
+              top: -1,
+              child: Container(
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: palette.brand,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: palette.surface, width: 2),
+                ),
+              ),
+            ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -345,7 +376,7 @@ class _Row extends StatelessWidget {
 
   final AppNotification item;
 
-  /// 이 화면에서 처음 본 알림이면 점과 굵은 글씨로 보인다.
+  /// 이 화면에서 처음 본 알림이면 점과 진한 글씨로 보인다.
   final bool isNew;
 
   /// 삭제 모드일 때만 체크박스가 보이고, 줄을 누르면 선택이 바뀐다.
@@ -358,6 +389,9 @@ class _Row extends StatelessWidget {
     final palette = context.palette;
     // 테마의 보조 글자색이 본문색과 같아서, 읽은 알림은 본문색을 흐리게 한 회색을 따로 쓴다.
     final gray = palette.ink.withValues(alpha: 0.4);
+    // "유형 · 글 제목" 꼴이면 유형은 왼쪽 동그라미가 알리므로 글 제목만 보인다.
+    final title = item.titleParts?.$2 ?? item.displayTitle;
+    final body = item.displayBody;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -372,31 +406,35 @@ class _Row extends StatelessWidget {
                 child: Checkbox(value: selected, onChanged: (_) => onTap()),
               )
             else ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                // 읽지 않은 알림만 점이 보인다.
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: isNew ? palette.brand : Colors.transparent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
+              _Badge(item: item, isNew: isNew),
               const SizedBox(width: 12),
             ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Title(item: item, isNew: isNew, gray: gray),
-                  if (item.body.isNotEmpty) ...[
+                  if (title.isNotEmpty)
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      // 안 읽은 알림은 기본 글자색(흐리지 않음), 읽은 알림은 회색.
+                      style: TextStyle(
+                        color: isNew ? null : gray,
+                        height: 1.35,
+                      ),
+                    ),
+                  if (body.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
-                      item.body,
-                      // 읽은 알림은 회색 글씨.
-                      style: TextStyle(color: isNew ? null : gray),
+                      body,
+                      style: TextStyle(
+                        color: isNew
+                            ? palette.ink.withValues(alpha: 0.7)
+                            : gray,
+                        fontSize: 13.5,
+                        height: 1.35,
+                      ),
                     ),
                   ],
                   const SizedBox(height: 4),

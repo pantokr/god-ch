@@ -192,7 +192,7 @@ class _MeetingParticipantsPageState extends State<MeetingParticipantsPage> {
         if (canView) ...[
           AppSearchField(
             inset: true,
-            hint: '이름, 직급 검색',
+            hint: '이름이나 직급으로 검색하세요',
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
           const SizedBox(height: 12),

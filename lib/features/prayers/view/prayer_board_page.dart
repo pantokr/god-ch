@@ -1,5 +1,8 @@
 import '../../../core/widgets/anonymous_author.dart';
 import '../../../core/widgets/casual_card.dart';
+import '../../../core/widgets/editorial.dart';
+import '../../../core/widgets/pressable.dart';
+import '../../../core/layout/responsive.dart';
 import '../../../core/widgets/app_loader.dart';
 import '../../../core/widgets/toggle_chip.dart';
 import '../../people/view/person_avatar.dart';
@@ -19,7 +22,6 @@ import '../../../core/mvvm/view_model_builder.dart';
 import '../../../core/icons.dart';
 import '../../../core/widgets/refresh_scope.dart';
 import '../../../core/widgets/read_status_bar.dart';
-import '../../../core/widgets/sort_pad.dart';
 import '../../../core/widgets/stat_icons.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/affiliation_bubble.dart';
@@ -105,7 +107,7 @@ enum PrayerSort {
   final String label;
 }
 
-/// 심플 목록. 위에 일정 · 말씀묵상과 같은 검색 · 정렬 순서가 있고, 카드는 말씀묵상 카드와 같은 모양이다.
+/// 심플 목록: 위에 검색 캡슐과 정렬 칩, 아래에 티켓 카드가 바탕 위에 떠 있다 (말씀묵상과 같은 모양).
 class PrayerSimpleList extends StatefulWidget {
   const PrayerSimpleList({
     super.key,
@@ -127,7 +129,6 @@ class PrayerSimpleList extends StatefulWidget {
 }
 
 class _PrayerSimpleListState extends State<PrayerSimpleList> {
-  final _search = TextEditingController();
   String _query = '';
 
   /// 이미 읽은 글을 빼고 보는가.
@@ -176,12 +177,6 @@ class _PrayerSimpleListState extends State<PrayerSimpleList> {
       .affiliations
       .affiliations(widget.me.churchId);
 
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
   /// 검색어(제목 · 이름 · 내용)에 맞는 글을 정렬 기준대로 돌려준다. 읽어 온 순서는 최신순이다.
   List<Prayer> _apply(List<Prayer> all) {
     final list = [
@@ -222,123 +217,90 @@ class _PrayerSimpleListState extends State<PrayerSimpleList> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 검색 필드는 탭 설명 위에 있다 (내 활동에는 없다).
-              if (widget.header == null) ...[
-                PadSearchField(
-                  child: TextField(
-                    controller: _search,
-                    onChanged: (v) =>
-                        setState(() => _query = v.trim().toLowerCase()),
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: '중보기도 제목을 입력하세요',
-                      isDense: true,
-                      suffixIcon: _query.isEmpty
-                          ? const Icon(AppIcons.magnifyingGlass, size: 18)
-                          : IconButton(
-                              icon: const Icon(AppIcons.x, size: 18),
-                              onPressed: () {
-                                _search.clear();
-                                setState(() => _query = '');
-                              },
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: PageTitle.searchGap),
-              ],
-              if (widget.header == null)
-                PageTitle(
-                  gap: 32,
-                  title: '',
-                  description: '서로를 위한 중보기도를 올려 보세요. 함께 중보기도하며 응원을 나눠 보세요.',
-                ),
-              // 패널 영역과 목록 영역을 가르는 선, 그 아래 목록 윗부분 오른쪽에 새로고침 (말씀묵상과 같다).
-              Divider(height: 1, color: context.palette.border),
-              // 읽음 제외는 정렬 줄 위에 둔다.
-              BleedBox(
-                padding: const EdgeInsets.only(top: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              // 검색 캡슐과 정렬 칩 (내 활동에는 검색이 없다).
+              ListToolbar(
+                search: widget.header == null
+                    ? SearchCapsule(
+                        hint: '제목, 이름, 내용으로 검색하세요',
+                        onChanged: (v) =>
+                            setState(() => _query = v.trim().toLowerCase()),
+                      )
+                    : const SizedBox.shrink(),
+                sort: Row(
                   children: [
-                    // 정렬 순서는 패널 밖, 목록 바로 위에 붙고 오른쪽에 새로고침 (일정과 같다).
-                    SortStrip(
-                      leading: kHideReadEnabled && widget.header == null
-                          ? ToggleChip(
-                              label: '읽음 제외',
-                              on: _hideRead,
-                              onTap: () =>
-                                  setState(() => _hideRead = !_hideRead),
-                            )
-                          : null,
-
-                      options: [
-                        for (final o in PrayerSort.values)
-                          PadOption(
-                            o.label,
-                            selected: _sort == o,
-                            onTap: () => setState(() => _sort = o),
-                          ),
-                      ],
-                    ),
-                    SortBody(
-                      child: StreamBuilder<List<Prayer>>(
-                        stream: widget.prayers,
-                        builder: (context, snap) {
-                          if (snap.hasError) {
-                            return EmptyHint('불러오지 못했습니다\n${snap.error}');
-                          }
-                          final all = snap.data;
-                          if (all == null) {
-                            return const Padding(
-                              padding: EdgeInsets.all(48),
-                              child: Center(child: AppLoader()),
-                            );
-                          }
-                          if (_sort == PrayerSort.likes) {
-                            WidgetsBinding.instance.addPostFrameCallback(
-                              (_) => _ensureLikes(all),
-                            );
-                          }
-                          final items = _apply(all);
-                          if (items.isEmpty) {
-                            return EmptyHint(
-                              all.isEmpty ? widget.emptyText : '검색 결과 없음',
-                            );
-                          }
-                          return StreamBuilder<List<Affiliation>>(
-                            stream: _affiliations,
-                            builder: (context, affs) {
-                              final names = {
-                                for (final a
-                                    in affs.data ?? const <Affiliation>[])
-                                  a.id: a.name,
-                              };
-                              return StreamBuilder<PrayerSettings>(
-                                stream: _settings,
-                                initialData: PrayerSettings.standard,
-                                builder: (context, set) => Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    for (final p in items)
-                                      PrayerTile(
-                                        prayer: p,
-                                        me: widget.me,
-                                        affiliationNames: names,
-                                        settings:
-                                            set.data ?? PrayerSettings.standard,
-                                      ),
-                                  ],
-                                ),
-                              );
-                            },
-                          );
-                        },
+                    Expanded(
+                      child: SortChips(
+                        labels: [for (final o in PrayerSort.values) o.label],
+                        selected: _sort.index,
+                        onSelect: (i) =>
+                            setState(() => _sort = PrayerSort.values[i]),
                       ),
                     ),
+                    if (kHideReadEnabled && widget.header == null) ...[
+                      const SizedBox(width: 8),
+                      ToggleChip(
+                        label: '읽음 제외',
+                        on: _hideRead,
+                        onTap: () => setState(() => _hideRead = !_hideRead),
+                      ),
+                    ],
                   ],
                 ),
+              ),
+              const SizedBox(height: 24),
+              StreamBuilder<List<Prayer>>(
+                stream: widget.prayers,
+                builder: (context, snap) {
+                  if (snap.hasError) {
+                    return EmptyHint('불러오지 못했습니다\n${snap.error}');
+                  }
+                  final all = snap.data;
+                  if (all == null) {
+                    return const Padding(
+                      padding: EdgeInsets.all(48),
+                      child: Center(child: AppLoader()),
+                    );
+                  }
+                  if (_sort == PrayerSort.likes) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _ensureLikes(all),
+                    );
+                  }
+                  final items = _apply(all);
+                  if (items.isEmpty) {
+                    return Gutter(
+                      child: SoftEmpty(
+                        all.isEmpty ? widget.emptyText : '검색 결과 없음',
+                        icon: AppIcons.handHeart,
+                      ),
+                    );
+                  }
+                  return StreamBuilder<List<Affiliation>>(
+                    stream: _affiliations,
+                    builder: (context, affs) {
+                      final names = {
+                        for (final a in affs.data ?? const <Affiliation>[])
+                          a.id: a.name,
+                      };
+                      return StreamBuilder<PrayerSettings>(
+                        stream: _settings,
+                        initialData: PrayerSettings.standard,
+                        builder: (context, set) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final p in items)
+                              PrayerTile(
+                                prayer: p,
+                                me: widget.me,
+                                affiliationNames: names,
+                                settings: set.data ?? PrayerSettings.standard,
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
             ],
           ),
@@ -413,7 +375,7 @@ class PrayerTile extends StatelessWidget {
       gutter: gutter,
       fresh: showBar,
       tag: affName == null ? null : AffiliationBubble([affName]),
-      // 중보기도는 따뜻한 보조 포인트 색으로 테두리 · 번짐을 둔다.
+      // 중보기도는 따뜻한 보조 포인트 색이 그림자에 비친다.
       accent: palette.accent,
       // 개인 설정: 중보기도 카드 색.
       fill: AppScope.read(context).preferences
@@ -451,9 +413,10 @@ class PrayerTile extends StatelessWidget {
         maxLines: grid ? 5 : 3,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: grid ? 15 : 17,
+          fontSize: grid ? 15.5 : 19,
           fontWeight: FontWeight.w400,
           height: 1.4,
+          letterSpacing: -0.3,
           color: palette.ink,
         ),
       ),

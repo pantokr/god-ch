@@ -20,7 +20,16 @@ import 'package:god_ch/core/widgets/expandable_text.dart';
 import 'package:god_ch/core/widgets/labeled_field.dart';
 import 'package:god_ch/core/widgets/view_mode_toggle.dart';
 import 'package:god_ch/data/models/affiliation.dart';
+import 'package:god_ch/data/models/app_notification.dart';
 import 'package:god_ch/data/models/meeting.dart';
+import 'package:god_ch/features/meetings/data/notice_repository.dart';
+import 'package:god_ch/data/models/notice.dart';
+import 'package:god_ch/data/models/person_card.dart';
+import 'package:god_ch/features/home/view/home_page.dart';
+import 'package:god_ch/features/meetings/view/meeting_detail_page.dart';
+import 'package:god_ch/features/meetings/view/meetings_page.dart';
+import 'package:god_ch/data/models/meeting_comment.dart';
+import 'package:god_ch/data/models/meeting_settings.dart';
 import 'package:god_ch/data/models/member.dart';
 import 'package:god_ch/data/models/church_content.dart';
 import 'package:god_ch/data/models/devotion_plan.dart';
@@ -75,21 +84,22 @@ class _Requests extends Fake implements ChurchRequestRepository {}
 
 class _Registry extends Fake implements ChurchRegistryRepository {
   @override
-  Stream<List<Church>> churches() => Stream.value([
-    const Church(id: 'c1', name: '은혜교회', phone: '', address: ''),
-  ]);
+  Stream<List<Church>> churches() =>
+      _many([const Church(id: 'c1', name: '은혜교회', phone: '', address: '')]);
 }
 
 class _Closures extends Fake implements ChurchClosureRepository {}
 
 class _Affs extends Fake implements AffiliationRepository {
   @override
-  Stream<List<Affiliation>> affiliations(String churchId) =>
-      Stream.value(const [
-        Affiliation('a1', '청년회'),
-        Affiliation('a2', '아주 긴 이름의 소속 모임 이름이 카드에 들어갑니다'),
-      ]);
+  Stream<List<Affiliation>> affiliations(String churchId) => _many(const [
+    Affiliation('a1', '청년회'),
+    Affiliation('a2', '아주 긴 이름의 소속 모임 이름이 카드에 들어갑니다'),
+  ]);
 }
+
+/// 실제 저장소(SharedStreams)처럼 여러 곳이 들어도 되고, 새로 듣는 쪽에 값을 바로 주는 스트림.
+Stream<T> _many<T>(T value) => Stream<T>.multi((c) => c.add(value));
 
 class _Contents extends Fake implements ContentRepository {
   @override
@@ -98,34 +108,36 @@ class _Contents extends Fake implements ContentRepository {
     Stream<List<String>> planIds, {
     int perPlan = 60,
     int limit = 150,
-  }) => Stream.value([
-    ChurchContent(
-      id: 'd1',
-      kind: ContentKind.devotion,
-      title: '창1:1',
-      body: '1 태초에',
-      date: DateTime.now(),
-      meditation: '묵상 내용이 열 글자 이상입니다.',
-      authorId: 'x',
-      authorName: '작성자',
-      planId: 'p1',
-      createdAt: DateTime.now(),
-      extras: const [
-        DevotionPassage(
-          title: '요 3:16',
-          body: '16 하나님이',
-          meditation: '두 번째 묵상입니다 충분히',
+  }) =>
+      // 실제 ofPlans처럼 한 번만 들을 수 있는 스트림 (ViewModel이 Replay로 감싸야 한다).
+      Stream.value([
+        ChurchContent(
+          id: 'd1',
+          kind: ContentKind.devotion,
+          title: '창1:1',
+          body: '1 태초에',
+          date: DateTime.now(),
+          meditation: '묵상 내용이 열 글자 이상입니다.',
+          authorId: 'x',
+          authorName: '작성자',
+          planId: 'p1',
+          createdAt: DateTime.now(),
+          extras: const [
+            DevotionPassage(
+              title: '요 3:16',
+              body: '16 하나님이',
+              meditation: '두 번째 묵상입니다 충분히',
+            ),
+          ],
         ),
-      ],
-    ),
-  ]);
+      ]);
 
   @override
   Stream<List<ChurchContent>> ofPlan(
     String churchId,
     String planId, {
     int limit = 300,
-  }) => Stream.value([
+  }) => _many([
     ChurchContent(
       id: 'd9',
       kind: ContentKind.devotion,
@@ -143,32 +155,138 @@ class _Contents extends Fake implements ContentRepository {
 
   @override
   Stream<DevotionSettings> settings(String churchId) =>
-      Stream.value(DevotionSettings.standard);
+      _many(DevotionSettings.standard);
 }
 
 class _Reflections extends Fake implements ReflectionRepository {
   @override
-  Stream<int> count(String churchId, String devotionId) => Stream.value(12);
+  Stream<int> count(String churchId, String devotionId) => _many(12);
 }
 
-class _Meetings extends Fake implements MeetingRepository {}
+class _Meetings extends Fake implements MeetingRepository {
+  @override
+  Stream<List<Meeting>> latest(String churchId, {int limit = 300}) =>
+      _many(_periodMeetings);
+
+  @override
+  Stream<Meeting?> one(String churchId, String id) =>
+      _many(_periodMeetings.where((m) => m.id == id).firstOrNull);
+
+  @override
+  Stream<MeetingSettings> settings(String churchId) =>
+      _many(const MeetingSettings());
+
+  @override
+  Stream<List<MeetingComment>> comments(String churchId, String meetingId) =>
+      _many(const []);
+
+  @override
+  Future<void> addView(String churchId, String id) async {}
+
+  @override
+  Future<String?> exampleUrl(String seed) async => null;
+
+  @override
+  NoticeRepository get notices => _Notices();
+}
+
+class _Notices extends Fake implements NoticeRepository {
+  @override
+  Stream<List<Notice>> latest(String churchId, {int limit = 50}) =>
+      _many(const []);
+
+  @override
+  Stream<List<Notice>> publishedLatest(String churchId, {int limit = 100}) =>
+      _many(const []);
+}
+
+/// 시험용 기간 모임: 진행 중 · 다가오는 · 끝난 모임, 승인 필요, 회비, 교회 전체 공개.
+final _periodMeetings = () {
+  final now = DateTime.now();
+  DateTime d(int days, [int h = 9]) =>
+      DateTime(now.year, now.month, now.day + days, h);
+  return [
+    Meeting(
+      id: 'm1',
+      title: '겨울 수련회',
+      description: '2박 3일 겨울 수련회입니다.',
+      place: '양평수양관',
+      date: d(15, 15),
+      endDate: d(17, 13),
+      capacity: 40,
+      fee: 80000,
+      leaderId: 'u1',
+      leaderName: '송규민',
+      participantIds: const ['u1', 'x2', 'x3'],
+      likedBy: const ['x2'],
+      createdAt: d(-3),
+    ),
+    Meeting(
+      id: 'm2',
+      title: '성탄 찬양 연습',
+      description: '매주 화 · 목 저녁',
+      place: '본당',
+      date: d(-10, 19),
+      endDate: d(13, 21),
+      capacity: 20,
+      leaderId: 'u1',
+      leaderName: '송규민',
+      participantIds: const ['u1'],
+      affiliationIds: const ['a1'],
+      createdAt: d(-20),
+    ),
+    Meeting(
+      id: 'm3',
+      title: '가을 성경학교',
+      description: '',
+      place: '교육관',
+      date: d(-31),
+      endDate: d(-27, 16),
+      capacity: 30,
+      fee: 10000,
+      leaderId: 'u1',
+      leaderName: '송규민',
+      participantIds: const ['u1', 'x2'],
+      affiliationIds: const ['a1'],
+      createdAt: d(-40),
+    ),
+    Meeting(
+      id: 'm4',
+      title: '제주 아웃리치',
+      description: '모임장 승인 후 확정',
+      place: '제주',
+      date: d(66, 8),
+      endDate: d(69, 20),
+      capacity: 15,
+      fee: 350000,
+      needsApproval: true,
+      leaderId: 'x9',
+      leaderName: '이서연',
+      participantIds: const ['x9'],
+      pendingIds: const ['u1', 'x3'],
+      affiliationIds: const ['a1'],
+      createdAt: d(-1),
+    ),
+  ];
+}();
 
 class _DevotionPlans extends Fake implements DevotionPlanRepository {
   @override
-  Stream<List<DevotionPlan>> all(String churchId) => Stream.value([_plan]);
+  Stream<List<DevotionPlan>> all(String churchId) => _many([_plan]);
 
   @override
-  Stream<DevotionPlan?> one(String churchId, String id) => Stream.value(_plan);
+  Stream<DevotionPlan?> one(String churchId, String id) => _many(_plan);
 
   @override
   Stream<List<DevotionProgress>> progress(String churchId, String planId) =>
-      Stream.value([
+      _many([
         DevotionProgress(uid: _me.id, name: '나', done: const {0, 1, 2}),
       ]);
 }
 
-/// 시험용 묵상 모임: 아주 긴 제목 · 소속 둘.
-final _plan = DevotionPlan(
+/// 시험용 묵상 모임: 아주 긴 제목 · 소속 둘. 단위별 시험에서 [_variants]로 바꿔 끼운다.
+var _plan = _dayPlan;
+final _dayPlan = DevotionPlan(
   id: 'p1',
   title: '스물네 글자 제목의 아주 긴 말씀묵상 모임 이름',
   startDate: DateTime.now().subtract(const Duration(days: 3)),
@@ -180,13 +298,55 @@ final _plan = DevotionPlan(
     perDay: 3,
   ),
   affiliationIds: const ['a1', 'a2'],
-  participantIds: const ['u1'],
+  // 시험하는 사람(u)도 참여해 카드 줄에 진척 막대가 그려진다 (IntrinsicHeight 안의 LayoutBuilder 확인).
+  participantIds: const ['u1', 'u'],
 );
+
+/// 단위별 묵상 모임 (주차별 · 성경별 · 구성 전 · 시작 전).
+final _variants = <String, DevotionPlan>{
+  '주차별': DevotionPlan(
+    id: 'p1',
+    title: '시편 주간 묵상',
+    unit: PlanUnit.week,
+    startDate: DateTime.now().subtract(const Duration(days: 21)),
+    readings: [for (var i = 1; i <= 150; i += 15) '18:$i-${i + 14}'],
+    affiliationIds: const ['a1'],
+    participantIds: const ['u1', 'u'],
+  ),
+  '성경별': DevotionPlan(
+    id: 'p1',
+    title: '사복음서 깊이 읽기',
+    unit: PlanUnit.book,
+    startDate: DateTime(2020),
+    readings: const ['39:1-4', '39:5-7', '40:1-5'],
+    affiliationIds: const ['a1'],
+    participantIds: const ['u1', 'u'],
+  ),
+  '구성 전': DevotionPlan(
+    id: 'p1',
+    title: '새벽 묵상 나눔',
+    startDate: DateTime.now(),
+    readings: const [],
+    affiliationIds: const ['a1'],
+    participantIds: const ['u1', 'u'],
+  ),
+  '시작 전': DevotionPlan(
+    id: 'p1',
+    title: '다음 달 통독',
+    startDate: DateTime.now().add(const Duration(days: 10)),
+    readings: const ['0:1-3', '0:4-6'],
+    affiliationIds: const ['a1'],
+    participantIds: const ['u1', 'u'],
+  ),
+};
 
 class _People extends Fake implements PeopleRepository {
   @override
   ValueListenable<Map<String, String>> photos(String churchId) =>
       ValueNotifier(const {});
+
+  @override
+  Stream<List<PersonCard>> people(String churchId) => _many(const []);
 }
 
 class _Prayers extends Fake implements PrayerRepository {
@@ -195,18 +355,39 @@ class _Prayers extends Fake implements PrayerRepository {
   );
 
   @override
-  Stream<PrayerSettings> settings(String churchId) =>
-      Stream.value(legacySettings);
+  Stream<PrayerSettings> settings(String churchId) => _many(legacySettings);
 
   @override
   Stream<ReactionSummary> reactions(String churchId, String prayerId) =>
-      Stream.value(ReactionSummary.empty);
+      _many(ReactionSummary.empty);
 
   @override
-  Stream<int> commentCount(String churchId, String prayerId) => Stream.value(7);
+  Stream<int> commentCount(String churchId, String prayerId) => _many(7);
+
+  @override
+  Stream<List<Prayer>> feedFor(
+    String churchId, {
+    List<String>? affiliationIds,
+    int limit = 30,
+  }) => _many(const []);
 }
 
-class _Notifications extends Fake implements NotificationRepository {}
+class _Notifications extends Fake implements NotificationRepository {
+  // 홈의 새 댓글 카드: 긴 글 제목과 이름이 한 줄씩 잘리는지 본다.
+  @override
+  Stream<List<AppNotification>> notifications() => Stream.value([
+    AppNotification(
+      id: 'n1',
+      title: '댓글 · 아주 긴 제목의 중보기도 글이 홈의 새 댓글 카드에 들어갑니다',
+      body: '아주 긴 이름의 교인님이 댓글을 남겼어요.',
+      type: NotificationType.postComment,
+      read: false,
+      churchId: 'c',
+      postKind: 'prayer',
+      postId: 'p1',
+    ),
+  ]);
+}
 
 class _Bible extends Fake implements BibleRepository {}
 
@@ -236,13 +417,13 @@ class _Activity extends Fake implements ActivityLogRepository {
   @override
   Stream<List<ActivityLog>> recent({int limit = 200}) {
     requested.add('recent/$limit');
-    return Stream.value(items);
+    return _many(items);
   }
 
   @override
   Stream<List<ActivityLog>> byUser(String uid, {int limit = 200}) {
     requested.add('byUser/$uid/$limit');
-    return Stream.value([
+    return _many([
       for (final l in items)
         if (l.uid == uid) l,
     ]);
@@ -251,7 +432,7 @@ class _Activity extends Fake implements ActivityLogRepository {
 
 class _Positions extends Fake implements PositionRepository {
   @override
-  Stream<List<Position>> positions(String churchId) => Stream.value(const [
+  Stream<List<Position>> positions(String churchId) => _many(const [
     Position(id: 'p1', name: '찬양팀', permissions: {'prayer.write'}),
   ]);
 }
@@ -261,7 +442,7 @@ class _Members extends Fake implements MemberRepository {
   Future<void> syncAdminAffiliations(String churchId) async {}
 
   @override
-  Stream<List<Member>> members(String churchId) => Stream.value([
+  Stream<List<Member>> members(String churchId) => _many([
     const Member(
       id: 'm1',
       churchId: 'c',
@@ -787,6 +968,72 @@ void main() {
         expect(find.textContaining('4일차'), findsWidgets);
       });
 
+      testWidgets('기간 모임으로 모임 일정 · 상세 · 홈이 오류 없이 열린다', (tester) async {
+        await _pump(
+          tester,
+          SizedBox(height: 2000, child: MeetingsPage(me: _me)),
+          width,
+          scale,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+        for (final m in _periodMeetings) {
+          await _pump(
+            tester,
+            SizedBox(
+              height: 2400,
+              child: MeetingDetailPage(me: _me, id: m.id),
+            ),
+            width,
+            scale,
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(tester.takeException(), isNull, reason: m.title);
+        }
+        await _pump(
+          tester,
+          SizedBox(height: 2400, child: HomePage(me: _me)),
+          width,
+          scale,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+      });
+
+      for (final v in _variants.entries) {
+        testWidgets('묵상 모임 상세 · 목록이 ${v.key}에서도 오류 없이 열린다', (tester) async {
+          _plan = v.value;
+          addTearDown(() => _plan = _dayPlan);
+          await _pump(
+            tester,
+            SizedBox(
+              height: 2400,
+              child: DevotionPlanPage(me: _me, id: 'p1'),
+            ),
+            width,
+            scale,
+          );
+          await tester.pump(const Duration(milliseconds: 800));
+          expect(tester.takeException(), isNull);
+          await _pump(
+            tester,
+            SizedBox(height: 2000, child: BiblePage(me: _me)),
+            width,
+            scale,
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(tester.takeException(), isNull);
+          await _pump(
+            tester,
+            SizedBox(height: 2400, child: HomePage(me: _me)),
+            width,
+            scale,
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(tester.takeException(), isNull);
+        });
+      }
+
       testWidgets('말씀묵상 화면이 오류 없이 열린다', (tester) async {
         await _pump(
           tester,
@@ -841,16 +1088,16 @@ void main() {
         );
         await _pump(tester, card, width, scale, prefs);
         Color? inkColor() {
-          // 카드 면은 CasualCard 바로 아래의 Material이다.
-          final m = tester.widget<Material>(
+          // 카드 면은 CasualCard 안의 CardSurface가 칠한다.
+          final t = tester.widget<CardSurface>(
             find
                 .descendant(
                   of: find.byType(CasualCard),
-                  matching: find.byType(Material),
+                  matching: find.byType(CardSurface),
                 )
                 .first,
           );
-          return m.color;
+          return t.fill;
         }
 
         final before = inkColor();

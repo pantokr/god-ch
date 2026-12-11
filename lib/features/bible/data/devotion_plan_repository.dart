@@ -59,12 +59,7 @@ class DevotionPlanRepository {
             .map((s) => [for (final d in s.docs) DevotionProgress.fromDoc(d)]),
       );
 
-  String _check(
-    String title,
-    String description,
-    List<String> affiliationIds,
-    List<String> readings,
-  ) {
+  String _check(String title, String description, List<String> affiliationIds) {
     final t = title.trim();
     if (t.isEmpty) throw const AppException('제목을 입력해 주세요.');
     if (t.length > DevotionPlan.maxTitle) {
@@ -77,35 +72,46 @@ class DevotionPlanRepository {
     if (affiliationIds.length > DevotionPlan.maxAffiliations) {
       throw const AppException('공개 소속이 너무 많아요.');
     }
-    if (readings.isEmpty) throw const AppException('읽기표를 확인해 주세요.');
-    if (readings.length > DevotionPlan.maxDays) {
-      throw AppException('읽기표는 ${DevotionPlan.maxDays}일까지예요.');
-    }
     return t;
   }
 
   static Timestamp _day(DateTime d) =>
       Timestamp.fromDate(DateTime(d.year, d.month, d.day));
 
-  /// 새 모임. 만든 사람이 첫 참여자다.
-  Future<void> create(
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  /// [d]가 오늘보다 뒤의 날인가.
+  static bool _isFuture(DateTime d) {
+    final now = DateTime.now();
+    return DateTime(
+      d.year,
+      d.month,
+      d.day,
+    ).isAfter(DateTime(now.year, now.month, now.day));
+  }
+
+  /// 새 모임 (칸 없이). 구성 형태 · 기간 형태와 진행 · 시작일은 여기서만 정한다 (나중에 바꾸지 못한다).
+  /// 만든 사람이 첫 참여자다. 칸은 [compose]로 따로 넣는다. 새 모임 ID를 돌려준다.
+  Future<String> create(
     String churchId, {
     required String creatorName,
     required String title,
     String description = '',
     required List<String> affiliationIds,
-    required DateTime startDate,
-    required List<String> readings,
+    PlanUnit unit = PlanUnit.day,
+    DateTime? startDate,
   }) {
-    final t = _check(title, description, affiliationIds, readings);
+    final t = _check(title, description, affiliationIds);
     final ref = _col(churchId).doc();
     return ref
         .set({
           'title': t,
           'description': description.trim(),
           'affiliationIds': affiliationIds,
-          'startDate': _day(startDate),
-          'readings': readings,
+          'unit': unit.code,
+          'startDate': _day(startDate ?? DateTime.now()),
+          'readings': <String>[],
           'participantIds': [_auth.uid],
           'createdBy': _auth.uid,
           'creatorName': creatorName,
@@ -118,28 +124,36 @@ class DevotionPlanRepository {
           churchId: churchId,
           targetId: ref.id,
           summary: t,
-        );
+        )
+        .then((_) => ref.id);
   }
 
-  /// 모임 내용을 고친다. 읽기표는 이미 글이 있는 날까지 줄일 수 없다 (화면이 막는다).
+  /// 모임 정보(제목 · 소개 · 공개 소속)를 고친다. 형태는 고치지 못한다.
+  /// [startDate]는 기간형 모임이 아직 시작하기 전에만 바꾼다 (규칙도 같다).
   Future<void> update(
     String churchId,
     DevotionPlan p, {
     required String title,
     String description = '',
     required List<String> affiliationIds,
-    required DateTime startDate,
-    required List<String> readings,
+    DateTime? startDate,
   }) {
-    final t = _check(title, description, affiliationIds, readings);
+    final t = _check(title, description, affiliationIds);
+    final moveStart =
+        startDate != null &&
+        p.scheduled &&
+        p.daysToStart > 0 &&
+        !_sameDay(startDate, p.startDate);
+    if (moveStart && !_isFuture(startDate)) {
+      throw const AppException('시작일은 내일 이후로만 바꿀 수 있어요.');
+    }
     return _col(churchId)
         .doc(p.id)
         .update({
           'title': t,
           'description': description.trim(),
           'affiliationIds': affiliationIds,
-          'startDate': _day(startDate),
-          'readings': readings,
+          'startDate': ?(moveStart ? _day(startDate) : null),
           'updatedAt': FieldValue.serverTimestamp(),
         })
         .logged(
@@ -148,6 +162,34 @@ class DevotionPlanRepository {
           churchId: churchId,
           targetId: p.id,
           summary: t,
+        );
+  }
+
+  /// 내용 구성: 칸들을 저장한다 (형태 · 시작일은 바꾸지 않는다).
+  /// 이미 글이 있는 칸을 빼거나 옮기는 것은 화면이 막는다 (글은 칸 번호로 묶인다).
+  Future<void> compose(
+    String churchId,
+    DevotionPlan p, {
+    required List<String> readings,
+  }) {
+    if (readings.length > DevotionPlan.maxDays) {
+      throw AppException('커리큘럼은 ${DevotionPlan.maxDays}칸까지예요.');
+    }
+    if (readings.any((r) => r.isEmpty || r.length > 200)) {
+      throw const AppException('범위를 확인해 주세요.');
+    }
+    return _col(churchId)
+        .doc(p.id)
+        .update({
+          'readings': readings,
+          'updatedAt': FieldValue.serverTimestamp(),
+        })
+        .logged(
+          activity,
+          ActivityType.devotionPlanEdit,
+          churchId: churchId,
+          targetId: p.id,
+          summary: p.title,
         );
   }
 

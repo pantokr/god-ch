@@ -15,9 +15,11 @@ import '../../../core/icons.dart';
 import '../../../core/layout/page_frame.dart';
 import '../../../core/mvvm/view_model_builder.dart';
 import '../../../core/widgets/like_heart.dart';
+import '../../../core/widgets/casual_card.dart' show CardSurface;
+import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/create_fab.dart';
 import '../../../core/widgets/refresh_scope.dart';
-import '../../../core/widgets/sort_pad.dart';
+import '../../../core/widgets/editorial.dart';
 import '../../../core/theme.dart';
 import '../../../core/widgets/stat_icons.dart';
 import '../../../data/models/permission.dart';
@@ -28,7 +30,6 @@ import '../../home/view/content_widgets.dart';
 import '../view_model/meetings_view_model.dart';
 import 'meeting_format.dart';
 import 'meeting_form.dart';
-import 'notice_strip.dart';
 
 /// 모임 목록. 기본(알록달록)은 2열 이미지 중심 카드 격자, 심플은 글 중심 목록이다 ([ListStyleController]).
 /// 카드에는 D-N(마감 · 종료) · 하트 · 참여 조건 · 비용(무료/유료) · 제목 · 날짜와 시각 · 인원이 있고, 누르면 상세가 열린다.
@@ -59,96 +60,81 @@ class MeetingsPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 검색 필드는 탭 설명 위에 있다.
-                        _SortPanel(vm: vm),
-                        // 공지사항: 검색 필드 바로 아래 (모임 일정 설정에서 끌 수 있다).
-                        NoticeStrip(me: me),
-                        const SizedBox(height: 24),
-                        BleedBox(
-                          padding: const EdgeInsets.only(top: 20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                        // 중보기도 · 말씀묵상과 같은 도구 줄: 검색 캡슐과 정렬 칩.
+                        ListToolbar(
+                          search: SearchCapsule(
+                            hint: '제목, 장소, 모임장으로 검색하세요',
+                            initial: vm.query,
+                            onChanged: vm.setQuery,
+                          ),
+                          // 정렬 칩(넘치면 좌우로 민다) 오른쪽 끝에 켜고 끄는 칩: 참여 가능 일정만 (기본 켬).
+                          // 끄면 종료 전 일정이 모두 나온다.
+                          sort: Row(
                             children: [
-                              // 목록 맨 위 제목 (가는 글씨).
-                              Gutter(
-                                child: Text(
-                                  '다가오는 일정',
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w300),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              // 참여 가능 일정만 보기 (기본 체크). 끄면 종료 전 일정이 모두 나온다.
-                              Gutter(
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(8),
-                                    onTap: () => vm.setOpenOnly(!vm.openOnly),
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Checkbox(
-                                            value: vm.openOnly,
-                                            onChanged: (v) =>
-                                                vm.setOpenOnly(v ?? true),
-                                          ),
-                                          const Text('참여 가능 일정만 보기'),
-                                        ],
-                                      ),
+                              Expanded(
+                                // 넘친 칩이 오른쪽 참여 가능 칩 밑으로 그려지지 않게 좌우만 자른다 (위아래 그림자는 둔다).
+                                child: ClipRect(
+                                  clipper: const _SideClip(),
+                                  child: SortChips(
+                                    labels: [
+                                      for (final s in MeetingSort.values)
+                                        s.label,
+                                    ],
+                                    selected: MeetingSort.values.indexOf(
+                                      vm.sort,
                                     ),
+                                    onSelect: (i) =>
+                                        vm.setSort(MeetingSort.values[i]),
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              // 정렬 순서는 격자 바로 위에 붙는다.
-                              SortStrip(
-                                options: [
-                                  for (final s in MeetingSort.values)
-                                    PadOption(
-                                      s.label,
-                                      selected: vm.sort == s,
-                                      onTap: () => vm.setSort(s),
-                                    ),
-                                ],
-                              ),
-                              SortBody(
-                                child: StreamBuilder<List<Meeting>>(
-                                  stream: vm.items,
-                                  builder: (context, snap) {
-                                    if (snap.hasError) {
-                                      return EmptyHint(
-                                        '불러오지 못했습니다\n${snap.error}',
-                                      );
-                                    }
-                                    final all = snap.data;
-                                    if (all == null) {
-                                      return const Padding(
-                                        padding: EdgeInsets.all(48),
-                                        child: Center(child: AppLoader()),
-                                      );
-                                    }
-                                    final items = vm.apply(all, me);
-                                    if (items.isEmpty) {
-                                      return EmptyHint(
-                                        all.isEmpty ? '모임 없음' : '해당 모임 없음',
-                                      );
-                                    }
-                                    return MeetingListView(
-                                      meetings: items,
-                                      me: me,
-                                      onLike: me.isOperatorView
-                                          ? null
-                                          : (m, liked) =>
-                                                vm.setLike(m.id, liked: liked),
-                                    );
-                                  },
+                              // 정렬 칩과 참여 가능 칩을 나누는 세로 구분선.
+                              Container(
+                                width: 1,
+                                height: 18,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 10,
                                 ),
+                                color: context.palette.border,
+                              ),
+                              _ToggleChip(
+                                label: '참여 가능',
+                                on: vm.openOnly,
+                                onTap: () => vm.setOpenOnly(!vm.openOnly),
                               ),
                             ],
                           ),
+                        ),
+                        const SizedBox(height: 28),
+                        const SectionHead(index: 1, title: '다가오는 일정'),
+                        StreamBuilder<List<Meeting>>(
+                          stream: vm.items,
+                          builder: (context, snap) {
+                            if (snap.hasError) {
+                              return EmptyHint('불러오지 못했습니다\n${snap.error}');
+                            }
+                            final all = snap.data;
+                            if (all == null) {
+                              return const Padding(
+                                padding: EdgeInsets.all(48),
+                                child: Center(child: AppLoader()),
+                              );
+                            }
+                            final items = vm.apply(all, me);
+                            if (items.isEmpty) {
+                              return EmptyHint(
+                                all.isEmpty ? '모임 없음' : '해당 모임 없음',
+                              );
+                            }
+                            return MeetingListView(
+                              meetings: items,
+                              me: me,
+                              onLike: me.isOperatorView
+                                  ? null
+                                  : (m, liked) =>
+                                        vm.setLike(m.id, liked: liked),
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -228,10 +214,10 @@ class _MeetingListViewState extends State<MeetingListView> {
                 ? _CardGrid(
                     children: [
                       for (final m in meetings)
-                        _ColorfulCard(
+                        MeetingCoverCard(
                           meeting: m,
                           me: me,
-                          settings: settings,
+                          showLike: settings.allowLikes,
                           onLike: onLike == null
                               ? null
                               : (liked) => onLike(m, liked),
@@ -257,53 +243,77 @@ class _MeetingListViewState extends State<MeetingListView> {
   }
 }
 
-/// 검색 · 정렬 영역.
-class _SortPanel extends StatefulWidget {
-  const _SortPanel({required this.vm});
+/// 켜고 끄는 알약 (묶음 머리글 오른쪽). 정렬 칩과 같은 크기 · 모양이고, 왼쪽의 작은 동그라미가 켜짐을 알린다:
+/// 켜면 포인트 색 동그라미에 흰 체크, 알약은 포인트 색을 옅게 깐다. 끄면 빈 동그라미와 옅은 글자.
+class _ToggleChip extends StatelessWidget {
+  const _ToggleChip({
+    required this.label,
+    required this.on,
+    required this.onTap,
+  });
 
-  final MeetingsViewModel vm;
-
-  @override
-  State<_SortPanel> createState() => _SortPanelState();
-}
-
-class _SortPanelState extends State<_SortPanel> {
-  late final _search = TextEditingController(text: widget.vm.query);
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final vm = widget.vm;
-    return PadSearchField(
-      // 말씀묵상 · 중보기도와 같은 검색창 (제목 · 장소 · 모임장 · 소개).
-      child: TextField(
-        controller: _search,
-        onChanged: vm.setQuery,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: '모임명을 입력하세요',
-          isDense: true,
-          suffixIcon: vm.query.isEmpty
-              ? const Icon(AppIcons.magnifyingGlass, size: 18)
-              : IconButton(
-                  icon: const Icon(AppIcons.x, size: 18),
-                  onPressed: () {
-                    _search.clear();
-                    vm.setQuery('');
-                  },
+    final palette = context.palette;
+    return Semantics(
+      toggled: on,
+      child: Pressable(
+        onTap: onTap,
+        lift: 0,
+        builder: (context, hovered) => AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.fromLTRB(8, 6, 13, 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(99),
+            color: on
+                ? palette.brand.withValues(alpha: hovered ? 0.16 : 0.10)
+                : palette.ink.withValues(alpha: hovered ? 0.08 : 0.04),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: on ? palette.brand : Colors.transparent,
+                  border: Border.all(
+                    color: on
+                        ? palette.brand
+                        : palette.ink.withValues(alpha: 0.28),
+                    width: 1.5,
+                  ),
                 ),
+                child: on
+                    ? Icon(AppIcons.check, size: 11, color: palette.onBrand)
+                    : null,
+              ),
+              const SizedBox(width: 7),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.2,
+                  color: on
+                      ? palette.brand
+                      : palette.ink.withValues(alpha: 0.65),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// 2열 격자. 모든 카드가 같은 크기다 (이미지 높이는 폭에 맞추고, 글 영역은 고정 높이).
+/// 2열 격자. 모든 카드가 같은 크기다 (썸네일은 폭에 맞추고, 글 영역은 고정 높이).
 class _CardGrid extends StatelessWidget {
   const _CardGrid({required this.children});
 
@@ -311,27 +321,21 @@ class _CardGrid extends StatelessWidget {
 
   static const gap = 12.0;
 
-  /// 글 영역 높이: 참여 조건·비용 + 제목 2줄 + 날짜·시각.
-  static const textHeight = 96.0;
-
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
         final cols = TwoColumn.columnsFor(box.maxWidth);
         final width = (box.maxWidth - gap * (cols - 1)) / cols;
-        final scale = MediaQuery.textScalerOf(context).scale(1);
         return GridView.count(
           padding: EdgeInsets.zero,
           crossAxisCount: cols,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          // 테두리 없는 카드라 위아래 간격을 좌우보다 넓혀 줄을 나눈다.
-          mainAxisSpacing: gap * 1.75,
+          mainAxisSpacing: gap * 1.25,
           crossAxisSpacing: gap,
-          // 이미지 영역이 앱의 썸네일 비율(ImageRatio.cover) 그대로가 되도록 카드 높이를 맞춘다.
-          childAspectRatio:
-              width / (width / _ColorfulCard.imageRatio + textHeight * scale),
+          // 썸네일이 앱의 썸네일 비율 그대로가 되도록 카드 높이를 맞춘다.
+          childAspectRatio: width / MeetingCoverCard.heightFor(context, width),
           children: children,
         );
       },
@@ -346,28 +350,48 @@ String? seatStatus(Meeting m) => m.ended
     ? '마감'
     : null;
 
-/// 알록달록: 테두리 없는 이미지 중심 카드.
-/// 둥근 썸네일 왼쪽 위에 반투명 알약(D-N, 마감 · 종료), 오른쪽 위에 반투명 원 위의 하트.
-/// 아래에는 작은 회색 줄(참여 조건 · 비용), 제목 두 줄, 달력 아이콘과 날짜 · 시각, 오른쪽 끝에 인원.
-/// 정원이 0 이하인 모임은 인원 제한이 없는 것으로 보고 참여 인원만 보인다.
-/// 장소는 상세에서 본다.
-class _ColorfulCard extends StatelessWidget {
-  const _ColorfulCard({
+/// 모임 카드 (일정 탭의 알록달록 격자 · 홈의 인기 모임이 같이 쓴다).
+/// 둥근 면([CardSurface]) 안쪽에 [inset]만큼 띄운 둥근 썸네일(앱의 썸네일 비율), 그 아래에 글.
+/// 썸네일 왼쪽 위에 D-N(마감 · 종료) 알약 · 승인 표시, 오른쪽 위에 하트([showLike]).
+/// 글은 작은 회색 줄(참여 조건 · 비용), 제목 두 줄, 날짜 · 시각과 오른쪽 끝의 인원이다.
+/// 지난 모임은 흑백이다. 정원이 0 이하인 모임은 인원 제한이 없는 것으로 보고 참여 인원만 보인다.
+class MeetingCoverCard extends StatelessWidget {
+  const MeetingCoverCard({
+    super.key,
     required this.meeting,
     required this.me,
-    required this.settings,
+    this.showLike = false,
     this.onLike,
   });
 
   final Meeting meeting;
   final Member me;
-  final MeetingSettings settings;
 
-  /// 하트를 눌렀을 때 (누른 뒤의 상태). 앱 개발자는 교인이 아니라 null이다.
+  /// 하트를 보이는가 (교회의 좋아요 허용 설정).
+  final bool showLike;
+
+  /// 하트를 눌렀을 때 (누른 뒤의 상태). 없으면 눌러도 반응하지 않는다.
   final void Function(bool liked)? onLike;
 
-  /// 이미지 영역의 가로:세로 비.
+  /// 썸네일의 가로:세로 비.
   static const imageRatio = meetingThumbRatio;
+
+  /// 카드 면과 썸네일 사이 여백.
+  static const inset = 6.0;
+
+  /// 카드 · 썸네일 모서리.
+  static const radius = 22.0;
+  static const imageRadius = radius - inset + 1;
+
+  /// 글 영역 높이: 참여 조건 · 비용 + 제목 두 줄 + 날짜 · 시각 (아래 여백 포함, 글씨 배율 1 기준).
+  static const textHeight = 104.0;
+
+  /// 폭이 [width]인 카드의 높이. 격자 비율 계산의 소수점 오차로 넘치지 않게 1px 여유를 둔다.
+  static double heightFor(BuildContext context, double width) =>
+      inset +
+      (width - inset * 2) / imageRatio +
+      textHeight * MediaQuery.textScalerOf(context).scale(1) +
+      1;
 
   @override
   Widget build(BuildContext context) {
@@ -377,160 +401,138 @@ class _ColorfulCard extends StatelessWidget {
     final liked = m.likedByUser(me.id);
     final scale = MediaQuery.textScalerOf(context).scale(1);
     // 보조 글자(참여 조건 · 비용, 날짜)는 본문 글자색을 옅게 써서 제목과 구별한다.
-    final soft = palette.muted.withValues(alpha: 0.62);
-    // 정원이 0 이하면 인원 제한이 없는 모임이다.
+    final soft = palette.ink.withValues(alpha: 0.5);
     final limited = m.capacity > 0;
+    // 모집 중이고 정원이 찬 모임은 인원을 붉게.
+    final full = limited && m.isFull && !m.ended;
+    // 여러 날 기간 모임의 날 수 (하루 모임은 null).
+    final span = meetingSpanDays(m);
     Widget thumb = MeetingThumb(m);
     if (m.ended) {
-      // 지난 모임은 흑백으로.
       thumb = ColorFiltered(colorFilter: _grayscale, child: thumb);
     }
-    return InkWell(
+    return Pressable(
       onTap: () => context.push(Routes.meeting(me.churchId, m.id)),
-      borderRadius: BorderRadius.circular(AppRadius.control),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 이미지가 카드의 남는 높이를 채운다 (글 영역은 고정 높이).
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          hue.withValues(alpha: 0.85),
-                          hue.withValues(alpha: 0.45),
-                        ],
-                      ),
-                    ),
-                  ),
-                  thumb,
-                  // D-N · 마감 · 종료: 왼쪽 위의 반투명 흰 알약 (하트 자리는 비운다, 좁으면 줄어든다).
-                  Positioned(
-                    left: 8,
-                    top: 8,
-                    right: 48,
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.topLeft,
-                        child: _StatusPill(meeting: m),
-                      ),
-                    ),
-                  ),
-                  // 내가 신청한 모임: 왼쪽 아래의 "승인 중" · "승인 완료" 표시.
-                  if (m.joinedBy(me.id) || m.pendingBy(me.id))
-                    Positioned(
-                      left: 8,
-                      bottom: 8,
-                      right: 8,
-                      child: Align(
-                        alignment: Alignment.bottomLeft,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.bottomLeft,
-                          child: JoinedBadge(meeting: m, uid: me.id),
+      builder: (context, hovered) => CardSurface(
+        fill: palette.surface,
+        hovered: hovered,
+        radius: radius,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(inset, inset, inset, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(imageRadius),
+                child: AspectRatio(
+                  aspectRatio: imageRatio,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // 이미지가 없거나 불러오는 동안의 파스텔 면.
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [hue, Color.lerp(hue, Colors.black, 0.3)!],
+                          ),
                         ),
                       ),
-                    ),
-                  if (settings.allowLikes)
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      // 툴팁 · 눌림 효과 없이 하트를 이미지 오른쪽 위에 둔다 (눌러서 바꾸는 것은 그대로).
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onLike == null ? null : () => onLike!(!liked),
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          // 어떤 이미지 위에서도 보이게: 반투명 짙은 원 위에 하트를 둔다.
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.black.withValues(alpha: 0.38),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: LikeHeart(
-                              liked: liked,
-                              size: 18,
-                              likedColor: AppColors.like,
-                              unlikedColor: Colors.white,
+                      AnimatedScale(
+                        scale: hovered ? 1.05 : 1,
+                        duration: const Duration(milliseconds: 400),
+                        curve: Curves.easeOutCubic,
+                        child: thumb,
+                      ),
+                      // 위쪽의 알약 · 숫자 · 하트가 밝은 사진 위에서도 보이게 위만 살짝 어둡게.
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.center,
+                            colors: [Color(0x40000000), Color(0x00000000)],
+                          ),
+                        ),
+                      ),
+                      // 위 왼쪽: D-N 알약 · 승인 표시 (하트 자리는 비운다, 좁으면 줄어든다).
+                      Positioned(
+                        left: 8,
+                        top: 8,
+                        right: showLike ? 46 : 8,
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.topLeft,
+                            child: Row(
+                              children: [
+                                _StatusPill(meeting: m),
+                                if (m.joinedBy(me.id) ||
+                                    m.pendingBy(me.id)) ...[
+                                  const SizedBox(width: 6),
+                                  JoinedBadge(meeting: m, uid: me.id),
+                                ],
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                      if (showLike)
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onLike == null
+                                ? null
+                                : () => onLike!(!liked),
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.black.withValues(alpha: 0.32),
+                                ),
+                                child: LikeHeart(
+                                  liked: liked,
+                                  size: 17,
+                                  likedColor: AppColors.like,
+                                  unlikedColor: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
-          SizedBox(
-            height: _CardGrid.textHeight * scale,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 참여 조건 · 비용: 작은 회색 한 줄.
-                  Text(
-                    '${m.needsApproval ? '모임장 승인' : '자유 참여'} · '
-                    '${m.isFree ? '무료' : '유료'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: soft, fontSize: 12, height: 1.3),
-                  ),
-                  const SizedBox(height: 4),
-                  // 제목은 한 줄이어도 두 줄 높이를 잡아 카드 모양을 맞춘다.
-                  SizedBox(
-                    height: 15 * 1.35 * 2 * scale,
-                    child: Text(
-                      m.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        height: 1.35,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  // 달력 아이콘 + 날짜(요일) · 시각, 오른쪽 끝에 인원 (정원이 있으면 참여/정원).
-                  // 인원은 잘리지 않게 따로 두고, 좁으면 요일을 뺀다.
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final when = box.maxWidth < 172 * scale
-                          ? meetingDayTime(m.date)
-                          : meetingCardWhen(m.date);
-                      final style = TextStyle(
-                        color: soft,
-                        fontSize: 12.5,
-                        height: 1.3,
-                      );
-                      // 모집 중이고 정원이 찬 모임만 인원을 빨갛게 (마감은 알약에도 보인다).
-                      final full = limited && m.isFull && !m.ended;
-                      return Row(
+              SizedBox(
+                height: textHeight * scale,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 참여 조건 · 비용 (작은 회색), 오른쪽 끝에 인원. 날짜 줄이 가려지지 않게 인원은 이 줄에 둔다.
+                      Row(
                         children: [
-                          Icon(AppIcons.calendarBlank, size: 14, color: soft),
-                          const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              when,
+                              '${m.needsApproval ? '모임장 승인' : '자유 참여'} · '
+                              '${m.isFree ? '무료' : '유료'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: style,
+                              style: TextStyle(
+                                color: soft,
+                                fontSize: 12,
+                                height: 1.3,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -545,20 +547,96 @@ class _ColorfulCard extends StatelessWidget {
                                 ? '${m.joined}/${m.capacity}'
                                 : '${m.joined}명',
                             maxLines: 1,
-                            style: style.copyWith(
+                            style: TextStyle(
                               color: full ? AppColors.danger : soft,
+                              fontSize: 12,
+                              height: 1.3,
                               fontWeight: full ? FontWeight.w700 : null,
                             ),
                           ),
                         ],
-                      );
-                    },
+                      ),
+                      const SizedBox(height: 4),
+                      // 제목은 한 줄이어도 두 줄 높이를 잡아 카드 모양을 맞춘다.
+                      SizedBox(
+                        height: 15 * 1.35 * 2 * scale,
+                        child: Text(
+                          m.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.35,
+                            letterSpacing: -0.3,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      // 날짜(요일) · 시각이 줄 전체를 쓴다. 다 들어가지 않을 때만 요일을 뺀다.
+                      // 여러 날 기간 모임은 기간 아이콘과 "시작 ~ 끝" 날짜를 포인트 색으로, 바로 오른쪽에 "N일".
+                      LayoutBuilder(
+                        builder: (context, box) {
+                          final style = TextStyle(
+                            color: span != null && !m.ended
+                                ? palette.brand
+                                : soft,
+                            fontSize: 12.5,
+                            height: 1.3,
+                          );
+                          final scaler = MediaQuery.textScalerOf(context);
+                          // 아이콘(14+4)과 기간 알약(사이 5 + 알약)을 뺀 자리에 긴 날짜가 들어가는가.
+                          final room =
+                              box.maxWidth -
+                              18 -
+                              (span == null
+                                  ? 0
+                                  : 5 + 12 + scaler.scale(11.5) * 2.4);
+                          final long = meetingCardSpan(m);
+                          final painter = TextPainter(
+                            text: TextSpan(text: long, style: style),
+                            textScaler: scaler,
+                            maxLines: 1,
+                            textDirection: TextDirection.ltr,
+                          )..layout();
+                          final fits = painter.width <= room;
+                          painter.dispose();
+                          final when = fits
+                              ? long
+                              : meetingCardSpan(m, short: true);
+                          return Row(
+                            children: [
+                              Icon(
+                                span != null
+                                    ? AppIcons.calendarRange
+                                    : AppIcons.calendarBlank,
+                                size: 14,
+                                color: style.color,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  when,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: style,
+                                ),
+                              ),
+                              if (span != null) ...[
+                                const SizedBox(width: 5),
+                                _SpanPill(days: span, ended: m.ended),
+                              ],
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -572,7 +650,41 @@ class _ColorfulCard extends StatelessWidget {
   ]);
 }
 
-/// 썸네일 왼쪽 위의 반투명 흰 알약: 남은 날(D-N). 정원이 찬 모임은 옆에 빨간 "마감", 지난 모임은 "종료".
+/// 날짜 줄 오른쪽의 기간 알약: "N일" (여러 날에 걸친 모임만). 날짜 앞의 기간 아이콘과 짝을 이룬다.
+class _SpanPill extends StatelessWidget {
+  const _SpanPill({required this.days, required this.ended});
+
+  final int days;
+  final bool ended;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final color = ended ? palette.muted : palette.brand;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        '$days일',
+        maxLines: 1,
+        overflow: TextOverflow.clip,
+        softWrap: false,
+        style: TextStyle(
+          color: color,
+          fontSize: 11.5,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// 썸네일 왼쪽 위의 반투명 흰 알약: 남은 날(D-N). 기간 모임이 시작했으면 "진행 중".
+/// 정원이 찬 모임은 옆에 빨간 "마감", 지난 모임은 "종료".
 class _StatusPill extends StatelessWidget {
   const _StatusPill({required this.meeting});
 
@@ -585,7 +697,17 @@ class _StatusPill extends StatelessWidget {
     final dday = meetingDDay(m.date);
     final full = m.capacity > 0 && m.isFull;
     final parts = <Widget>[
-      if (m.ended || dday == null)
+      // 시작했지만 끝나지 않은 기간 모임.
+      if (!m.ended && dday == null && m.isPeriod)
+        Text(
+          '진행 중',
+          style: TextStyle(
+            color: context.palette.brand,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        )
+      else if (m.ended || dday == null)
         const Text(
           '종료',
           style: TextStyle(
@@ -930,9 +1052,12 @@ class _MinimalRow extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            // 여러 날 기간 모임은 기간 아이콘과 "시작 ~ 끝".
                             MeetingInfoLine(
-                              AppIcons.calendarDays,
-                              meetingDayTime(m.date),
+                              meetingSpanDays(m) != null
+                                  ? AppIcons.calendarRange
+                                  : AppIcons.calendarDays,
+                              meetingCardSpan(m, short: true),
                             ),
                             if (m.place.isNotEmpty) ...[
                               const SizedBox(height: 2),
@@ -962,4 +1087,16 @@ class _MinimalRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 좌우만 자르고 위아래는 넉넉히 남기는 자르기 (칩의 그림자가 잘리지 않게).
+class _SideClip extends CustomClipper<Rect> {
+  const _SideClip();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, -40, size.width, size.height + 40);
+
+  @override
+  bool shouldReclip(_SideClip oldClipper) => false;
 }

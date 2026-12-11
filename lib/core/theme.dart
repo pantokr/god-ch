@@ -71,7 +71,7 @@ class AppShadow {
   /// 그 대신 면의 테두리가 경계를 만든다.
   static List<BoxShadow> soft(BuildContext context) {
     if (Theme.of(context).brightness == Brightness.dark) return const [];
-    const c = Color(0xFF2A2F6B);
+    const c = Color(0xFF1A1A1F);
     return [
       BoxShadow(
         color: c.withValues(alpha: 0.07),
@@ -94,7 +94,7 @@ class AppDepth {
   /// 떠 있는 느낌의 그림자. 넓고 옅은 그림자 위에 가까운 진한 그림자를 겹친다.
   static List<BoxShadow> raised(BuildContext context, {Color? tint}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final c = tint ?? (dark ? Colors.black : const Color(0xFF2A2F6B));
+    final c = tint ?? (dark ? Colors.black : const Color(0xFF1A1A1F));
     return [
       BoxShadow(
         color: c.withValues(alpha: dark ? 0.45 : 0.14),
@@ -200,29 +200,30 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// 보조 포인트 색 (코랄). 응원 같은 따뜻한 강조에 쓴다.
   final Color accent;
 
-  /// 소프트 인디고: 연한 라벤더 바탕에 흰 카드, 인디고 포인트와 코랄 강조.
+  /// 라이트: 무채색(회색 · 흰색) 바탕에 흰 카드, 인디고 포인트와 코랄 강조.
+  /// 바탕 · 면 · 테두리에는 유채색을 섞지 않는다 (색은 포인트 요소에만 쓴다).
   static const light = AppPalette(
-    ink: Color(0xFF191B2E),
+    ink: Color(0xFF18181B),
     // 보조 글자도 회색 없이 글자색(검정)과 같다. 모든 화면의 글씨가 검정으로 보인다.
-    muted: Color(0xFF191B2E),
-    bg: Color(0xFFF3F4FB),
+    muted: Color(0xFF18181B),
+    bg: Color(0xFFF4F4F5),
     surface: Color(0xFFFFFFFF),
-    border: Color(0xFFE3E5F2),
+    border: Color(0xFFE4E4E7),
     brand: Color(0xFF6A2DFF),
     onBrand: Color(0xFFFFFFFF),
     accent: Color(0xFFE8199F),
   );
 
-  /// 딥 인디고: 남색에 가까운 먹색 바탕에 밝은 인디고와 코랄.
+  /// 다크: 무채색 먹색 바탕에 밝은 인디고와 코랄.
   static const dark = AppPalette(
-    ink: Color(0xFFECEDF8),
+    ink: Color(0xFFEDEDEF),
     // 어두운 모드에서도 보조 글자는 글자색(밝은색)과 같다.
-    muted: Color(0xFFECEDF8),
-    bg: Color(0xFF0E1020),
-    surface: Color(0xFF181B30),
-    border: Color(0xFF2B2F4D),
+    muted: Color(0xFFEDEDEF),
+    bg: Color(0xFF111113),
+    surface: Color(0xFF1C1C1F),
+    border: Color(0xFF2E2E33),
     brand: Color(0xFFA37CFF),
-    onBrand: Color(0xFF0E1020),
+    onBrand: Color(0xFF111113),
     accent: Color(0xFFFF4FC3),
   );
 
@@ -412,7 +413,7 @@ ThemeData buildTheme(Brightness brightness) {
       shadowColor:
           (brightness == Brightness.dark
                   ? Colors.black
-                  : const Color(0xFF2A2F6B))
+                  : const Color(0xFF1A1A1F))
               .withValues(alpha: 0.12),
       surfaceTintColor: Colors.transparent,
       color: p.surface,

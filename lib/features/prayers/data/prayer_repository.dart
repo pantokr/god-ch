@@ -332,7 +332,7 @@ class PrayerRepository {
           'updatedAt': FieldValue.serverTimestamp(),
         });
       }
-      // 처음 남기는 반응만 글쓴이에게 "좋아요" 알림을 같은 묶음으로 보낸다 (켰다 껐다 해도 되풀이하지 않는다).
+      // 처음 남기는 반응만 글쓴이에게 그 반응의 알림을 같은 묶음으로 보낸다 (켰다 껐다 해도 되풀이하지 않는다).
       final prayerRef = _paths.prayers(churchId).doc(prayerId);
       final prayer = await prayerRef.get();
       final batch = _db.batch()
@@ -353,6 +353,7 @@ class PrayerRepository {
         postTitle: prayer.data()?['content'] as String? ?? '',
         actorName: _auth.displayName,
         comment: false,
+        reaction: type,
       );
       await batch.commit();
     });

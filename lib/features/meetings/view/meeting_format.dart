@@ -33,14 +33,15 @@ String meetingWhen(DateTime d) {
 
 /// 모임 일시 글자. 기간이면 "11월 6일 금요일 19:30 ~ 11월 8일 일요일 12:00",
 /// 같은 날 안의 기간이면 "11월 6일 금요일 19:30 ~ 21:00"이다.
-String meetingWhenOf(Meeting m) {
+/// [twoLines]이면 "~" 뒤에서 줄을 바꿔 끝 일시를 다음 줄에 쓴다 (모임 상세).
+String meetingWhenOf(Meeting m, {bool twoLines = false}) {
   final end = m.endDate;
   if (end == null) return meetingWhen(m.date);
   String two(int n) => n.toString().padLeft(2, '0');
   final s = m.date;
   final sameDay =
       s.year == end.year && s.month == end.month && s.day == end.day;
-  return '${meetingWhen(s)} ~ '
+  return '${meetingWhen(s)} ~${twoLines ? '\n' : ' '}'
       '${sameDay ? '${two(end.hour)}:${two(end.minute)}' : meetingWhen(end)}';
 }
 
@@ -71,6 +72,34 @@ String meetingTime(DateTime d) {
 /// 격자 카드의 일시: "12/14(토) 06:30".
 String meetingCardWhen(DateTime d) =>
     '${meetingDay(d)}(${'월화수목금토일'[d.weekday - 1]}) ${meetingTime(d)}';
+
+/// 여러 날에 걸친 기간 모임의 날 수 (시작일과 끝일 포함). 하루 모임 · 같은 날 안의 기간이면 null.
+int? meetingSpanDays(Meeting m) {
+  final end = m.endDate;
+  if (end == null) return null;
+  final s = m.date;
+  final days =
+      DateTime(
+        end.year,
+        end.month,
+        end.day,
+      ).difference(DateTime(s.year, s.month, s.day)).inDays +
+      1;
+  return days > 1 ? days : null;
+}
+
+/// 목록 카드의 일시. 하루 모임은 "12/14(토) 06:30", 같은 날 안의 기간은 "12/14(토) 06:30~09:00",
+/// 여러 날 기간은 "12/14(토) ~ 12/16(월)". [short]이면 요일을 뺀다.
+String meetingCardSpan(Meeting m, {bool short = false}) {
+  String day(DateTime d) =>
+      short ? meetingDay(d) : '${meetingDay(d)}(${'월화수목금토일'[d.weekday - 1]})';
+  final end = m.endDate;
+  if (end == null) return '${day(m.date)} ${meetingTime(m.date)}';
+  if (meetingSpanDays(m) == null) {
+    return '${day(m.date)} ${meetingTime(m.date)}~${meetingTime(end)}';
+  }
+  return '${day(m.date)} ~ ${day(end)}';
+}
 
 /// 모임까지 7일 이내(오늘 포함)인가. D-day 글자를 붉게 보이는 기준이다. 지난 모임은 false.
 bool meetingDDayNear(DateTime d, {DateTime? now}) {

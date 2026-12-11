@@ -306,6 +306,7 @@ class _MemberDetailDialogState extends State<MemberDetailDialog> {
                     controller: _photo,
                     name: widget.name,
                     label: '썸네일(프로필 사진)',
+                    illustrations: true,
                     enabled: widget.onUploadPhoto != null,
                     upload: widget.onUploadPhoto ?? (_, _) async => null,
                   ),

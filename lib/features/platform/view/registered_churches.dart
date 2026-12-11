@@ -44,7 +44,7 @@ class RegisteredChurches extends StatelessWidget {
           children: [
             AppSearchField(
               inset: true,
-              hint: '교회 이름, 주소, 전화번호 검색',
+              hint: '교회 이름, 주소, 전화번호로 검색하세요',
               onChanged: vm.setQuery,
             ),
             const SizedBox(height: 12),
@@ -140,6 +140,7 @@ class _ChurchRow extends StatelessWidget {
         context,
         church.name,
         imageUrl: church.thumbnailUrl,
+        person: false,
       ),
       title: church.name,
       badge: church.closed ? '폐쇄' : null,

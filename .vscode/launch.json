@@ -1,6 +1,7 @@
 {
   "version": "0.2.0",
   "configurations": [
+  
     {
       "name": "웹 (로그인 유지)",
       "request": "launch",

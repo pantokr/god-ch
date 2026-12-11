@@ -18,6 +18,7 @@ class AppIcons {
   static const IconData calendar = LucideIcons300.calendarDays;
   static const IconData cake = LucideIcons300.cake;
   static const IconData calendarBlank = LucideIcons300.calendar;
+  static const IconData calendarRange = LucideIcons300.calendarRange;
   static const IconData clock = LucideIcons300.clock;
   static const IconData caretDown = LucideIcons300.chevronDown;
   static const IconData caretUp = LucideIcons300.chevronUp;
@@ -96,6 +97,7 @@ class AppIcons {
   static const IconData sun = LucideIcons300.sun;
   static const IconData trash = LucideIcons300.trash2;
   static const IconData user = LucideIcons300.user;
+  static const IconData smiley = LucideIcons300.smile;
   static const IconData userCircleMinus = LucideIcons300.userRoundMinus;
   static const IconData userFill = LucideIcons.user;
   static const IconData userMinus = LucideIcons300.userMinus;

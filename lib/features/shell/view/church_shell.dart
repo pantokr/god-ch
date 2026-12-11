@@ -237,22 +237,15 @@ class ChurchShell extends StatelessWidget {
           backgroundColor: board ? prayerBoardColor(context) : null,
           // 무늬와 빛무리도 상단 바 뒤까지 한 장으로 깔아 배경이 끊기지 않게 한다.
           backdrop: board ? const PrayerBoardBackground() : null,
-          // 위쪽 탭(서랍 버튼 줄) 오른쪽: 목록 모양(알록달록 · 심플)을 고른다.
+          // 위쪽 탭(서랍 버튼 줄) 오른쪽: 사람 목록은 소속 선택, 홈은 알림 버튼.
           topBarTrailing: section == ChurchSection.people
               ? PeopleAffiliationSelect(me: me, choice: affiliationChoice)
-              : !hasList
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 모임 일정: 모임 신청 알림을 바로 볼 수 있게 알림 버튼을 둔다.
-                    if (section == ChurchSection.meetings)
-                      NotificationsButton(
-                        pendingRequests: pending,
-                        churchId: me.churchId,
-                      ),
-                  ],
-                ),
+              : section == ChurchSection.home
+              ? NotificationsButton(
+                  pendingRequests: pending,
+                  churchId: me.churchId,
+                )
+              : null,
           railActions: [
             NotificationsButton(
               pendingRequests: pending,
@@ -328,7 +321,7 @@ class ChurchShell extends StatelessWidget {
                 _item(context, ChurchSection.preferences),
               ],
             ),
-            // 공지: 모임 일정 화면의 공지사항. 일정 관리 권한이 전체인 사람 (교역자 이상 기본).
+            // 공지: 홈의 공지사항. 일정 관리 권한이 전체인 사람 (교역자 이상 기본).
             if (canManageNotices(me))
               SidebarGroup(
                 panel: '관리',

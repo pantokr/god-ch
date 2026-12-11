@@ -115,6 +115,7 @@ class _ProfileEditDialogState extends State<ProfileEditDialog> {
                 controller: _photo,
                 name: widget.name,
                 label: '썸네일(프로필 사진)',
+                illustrations: true,
                 upload: vm.uploadPhoto,
               ),
               gap,

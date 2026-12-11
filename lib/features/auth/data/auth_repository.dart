@@ -3,6 +3,8 @@ import '../../activity/data/activity_log_repository.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../core/widgets/default_avatars.dart';
+
 import '../../../data/firestore_paths.dart';
 import '../../../data/person_card_sync.dart';
 
@@ -229,6 +231,8 @@ class AuthRepository {
         'loginId': id,
         'name': data.name.trim(),
         'phone': data.phone.trim(),
+        // 기본 프로필 일러스트를 무작위로 정한다 (내 정보에서 바꾼다).
+        'photoUrl': DefaultAvatars.random(),
         'consentThirdParty': true,
         'consentAt': FieldValue.serverTimestamp(),
         'createdAt': FieldValue.serverTimestamp(),
